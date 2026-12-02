@@ -1,0 +1,2 @@
+{% load eseptep_i18n %}
+<details><summary>{% if LANGUAGE_CODE == 'kk' %}Сұраныс құрамы{% else %}Состав запроса{% endif %}</summary>{% include 'accounts/whole_lines.html' with lines=snapshot.lines %}{% include 'accounts/whole_request_subtotal.html' %}{% include 'accounts/whole_catalog_version.html' with version=service_request.whole_estimate.snapshot.price_version supplier_offer=offer %}</details>

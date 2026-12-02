@@ -101,7 +101,7 @@ try {
   await page.locator('[data-language-form] button[value=kk]').click();
   await page.waitForFunction(()=>document.documentElement.lang==='kk');
   assert.equal(await page.locator('#draft').getAttribute('lang'),'ru');
-  assert.match(await page.locator('h1').innerText(),/Шарт демосы/);
+  assert.equal(await page.locator('[data-contract-page] h1').innerText(), 'Жеткізу шарты');
   await page.locator('h1').scrollIntoViewIfNeeded();
   await shot('09-kk-interface',2);
   await page.setViewportSize({width:1440,height:900});

@@ -4,6 +4,7 @@ No AI call on recalculation, no wall-area inference, no assumed market prices.
 import hashlib
 import json
 from decimal import Decimal, ROUND_HALF_UP
+from math import ceil
 from django.db import transaction
 from calculators.definitions import CALCULATORS_BY_SLUG
 from calculators.services import calculate_materials
@@ -35,6 +36,7 @@ def calculate_snapshot(rooms, analysis_id):
     book = PriceBook.objects.filter(is_active=True, published_at__isnull=False).first()
     output, grouped, procurement = [], {}, []
     recipe_versions = {}
+    package_examples = []
     for original in rooms:
         row = {k: original.get(k) for k in ('index','name','area','source','page','evidence','visual_evidence','finish','finish_proposed','finish_evidence','finish_source')}
         if original.get('schedule_floor_page'):
@@ -85,6 +87,20 @@ def calculate_snapshot(rooms, analysis_id):
                     'specification': '60x60' if finish == 'tile' else finish}
             if price and price.get('price_basis') == 'pack':
                 item.update({key: price[key] for key in ('price_basis', 'pack_coverage', 'purchase_quantity', 'purchase_unit', 'purchase_covered_quantity', 'catalog_unit_price') if key in price})
+            # Explain only a row whose canonical quantity still follows the
+            # original direct-layout 5% rule. A published override can change it.
+            if (finish == 'laminate' and material['title'] == 'Ламинат'
+                    and item.get('purchase_unit') == 'pack'
+                    and item.get('unit_price') is not None and item.get('line_total') is not None
+                    and material.get('configured_rule') is None
+                    and Decimal(item['quantity']) == ceil(float(total_area) * 1.05)):
+                package_examples.append({
+                    'title': item['title'], 'area': str(total_area), 'reserve_percent': 5,
+                    'reserve_area': decimal_text(total_area * Decimal('.05')),
+                    'area_with_reserve': decimal_text(total_area * Decimal('1.05')),
+                    **{key: item[key] for key in ('quantity', 'pack_coverage', 'purchase_quantity',
+                                                  'purchase_covered_quantity', 'unit_price', 'line_total')},
+                })
             group_rows.append(item)
             procurement.append(item)
         # Room rows are transparent proportional allocations of the grouped kit.
@@ -118,6 +134,7 @@ def calculate_snapshot(rooms, analysis_id):
     unknown = sum(not r['known'] for r in output)
     return {'version': PARSER_VERSION, 'analysis_id': analysis_id, 'rooms': output, 'procurement': procurement,
             **({'recipe_versions': recipe_versions} if recipe_versions else {}),
+            **({'package_example': package_examples[0]} if package_examples else {}),
             'known_area': decimal_text(sum(Decimal(r['area']) for r in output if r['known'])),
             'unknown_rooms': unknown, 'calculated_rooms': len(output) - unknown,
             'priced_positions': sum(r['line_total'] is not None for r in procurement),

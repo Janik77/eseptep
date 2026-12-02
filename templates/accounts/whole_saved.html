@@ -1,3 +1,47 @@
 {% extends 'base.html' %}{% load static eseptep_i18n %}
+{% block title %}{{ saved.project.title }} — ESEPTEP{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}">{% endblock %}
-{% block content %}<section class="dashboard">{% if latest_answer %}<div class="dashboard-card whole-answer-card" data-latest-answer><h2>{% if LANGUAGE_CODE == 'kk' %}Дүкен жауап берді{% else %}Магазин ответил{% endif %}</h2><p>{{ latest_answer.request_snapshot.supplier_name }}</p>{% with quote=latest_answer.whole_offer.snapshot %}<p>{% if quote.confirmed_subtotal != None %}{% if quote.total != None %}{% if LANGUAGE_CODE == 'kk' %}Ұсыныстың жалпы сомасы{% else %}Сумма предложения{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Расталған бөлігі{% else %}Подтверждённая часть{% endif %}{% endif %}: <strong>{{ quote.confirmed_subtotal|money }} ₸</strong>{% else %}{% if LANGUAGE_CODE == 'kk' %}Расталған баға әзірге жоқ{% else %}Пока нет подтверждённых цен{% endif %}{% endif %}</p>{% endwith %}{% if available or unavailable %}<ul class="whole-stock-summary">{% if available %}<li>{% if LANGUAGE_CODE == 'kk' %}Бар{% else %}В наличии{% endif %}: {% for row in available|slice:":3" %}{{ row.title|system_text }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if available|length > 3 %} …{% endif %}</li>{% endif %}{% if unavailable %}<li>{% if LANGUAGE_CODE == 'kk' %}Жоқ{% else %}Нет в наличии{% endif %}: {% for row in unavailable|slice:":3" %}{{ row.title|system_text }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if unavailable|length > 3 %} …{% endif %}</li>{% endif %}</ul>{% endif %}<a class="btn btn--primary" href="{% url 'accounts:whole_request' latest_answer.pk %}">{% if LANGUAGE_CODE == 'kk' %}Баға мен қолжетімділікті көру{% else %}Посмотреть цены и наличие{% endif %}</a></div>{% endif %}<div class="dashboard-card"><a href="{% url 'accounts:dashboard_client' %}">{% if LANGUAGE_CODE == 'kk' %}Клиент кабинеті{% else %}Кабинет клиента{% endif %}</a><h1>{{ saved.project.title }}</h1><h2>{% if LANGUAGE_CODE == 'kk' %}Сақталған еден сметасы{% else %}Сохранённая смета пола{% endif %} #{{ saved.pk }}</h2><p>{{ saved.snapshot.known_area|money }} м²</p>{% if not priced_positions %}<p><strong>{% if LANGUAGE_CODE == 'kk' %}Дүкен құнын нақтылайды{% else %}Магазин уточнит стоимость{% endif %}</strong></p>{% elif saved.snapshot.materials_total != None and not saved.snapshot.unknown_rooms %}<p>{% if LANGUAGE_CODE == 'kk' %}Материалдардың жалпы құны{% else %}Итого за материалы{% endif %}: <strong>{{ saved.snapshot.materials_total|money }} ₸</strong></p>{% else %}<p>{% if LANGUAGE_CODE == 'kk' %}Бағасы белгілі позициялар сомасы{% else %}Сумма по известным ценам{% endif %}: <strong>{{ saved.snapshot.priced_subtotal|money }} ₸</strong></p>{% endif %}<p>{% if LANGUAGE_CODE == 'kk' %}Бұл нұсқа сақталды. Жұмыс пен белгісіз бағалар кірмейді.{% else %}Эта версия зафиксирована. Работы и неизвестные цены не включены.{% endif %}</p>{% include 'accounts/whole_catalog_version.html' with version=saved.snapshot.price_version %}{% include 'accounts/whole_lines.html' with lines=saved.snapshot.procurement %}<div class="result-actions"><a class="btn btn--secondary" href="{% url 'accounts:saved_whole_pdf' saved.pk %}">PDF</a>{% if supplier %}<a class="btn btn--primary" href="{% url 'accounts:whole_preview' saved.pk %}">{% if LANGUAGE_CODE == 'kk' %}Ұсыныс сұрау{% else %}Запросить предложение{% endif %}</a>{% else %}<p>{% if LANGUAGE_CODE == 'kk' %}Пилоттың тест дүкені әлі қосылмаған.{% else %}Тестовый магазин пилота пока не подключён.{% endif %}</p>{% endif %}</div></div><div class="dashboard-card"><h2>{% if LANGUAGE_CODE == 'kk' %}Сұраныстар мен жауаптар{% else %}Запросы и ответы{% endif %}</h2>{% for req in requests %}<p><a href="{% url 'accounts:whole_request' req.pk %}">{{ req.request_snapshot.supplier_name }} · #{{ req.pk }}</a> · {{ req.get_status_display|system_text }}</p>{% empty %}<p>{% if LANGUAGE_CODE == 'kk' %}Сұраныс әлі жіберілген жоқ.{% else %}Предложение ещё не запрошено.{% endif %}</p>{% endfor %}</div></section>{% endblock %}
+{% block content %}
+<section class="dashboard">
+  <div class="dashboard-card whole-stage" data-project-journey="{{ stage.code }}">
+    <a href="{% url 'accounts:dashboard_client' %}">{% if LANGUAGE_CODE == 'kk' %}Менің жобаларым{% else %}Мои проекты{% endif %}</a>
+    <h1>{{ saved.project.title }}</h1>
+    <div{% if stage.code == 'answered' or stage.code == 'contract' %} data-latest-answer{% endif %}><h2>{{ stage.heading }}</h2>
+    {% if stage.detail %}<p>{{ stage.detail }}</p>{% endif %}
+    {% if stage.code == 'demo-ready' %}
+    <form method="post" action="{{ stage.url }}">{% csrf_token %}<button type="submit" data-demo-answer class="btn btn--primary">{{ stage.label }}</button></form>
+    {% elif stage.url %}<a class="btn btn--primary" href="{{ stage.url }}" {% if stage.code == 'answered' %}data-open-offer{% endif %}{% if stage.code == 'contract' %}data-open-contract{% endif %}>{{ stage.label }}</a>
+    {% endif %}
+    </div>
+    <div class="whole-stage-links">
+      <a href="{% url 'accounts:whole_saved' saved.pk %}#saved-estimate" data-reopen-estimate>{% if LANGUAGE_CODE == 'kk' %}Сақталған сметаны ашу{% else %}Открыть сохранённую смету{% endif %}</a>
+      <a href="{% url 'accounts:saved_whole_pdf' saved.pk %}">PDF</a>
+    </div>
+  </div>
+  {% for req in requests %}
+    {% if req.whole_offer.snapshot.confirmed_subtotal != None %}
+      {% with quote=req.whole_offer.snapshot %}
+      <div class="dashboard-card whole-answer-card" {% if forloop.first and stage.code == 'answered' %}data-latest-answer-card{% endif %}>
+        <strong>{{ req.request_snapshot.supplier_name }}</strong>
+        {% if req.request_snapshot.prepared_demo %}<p>{% if LANGUAGE_CODE == 'kk' %}Дүкеннің оқу жауабы{% else %}Учебный ответ магазина{% endif %}</p>{% endif %}
+        <p>{% if quote.total != None %}{% if LANGUAGE_CODE == 'kk' %}Дүкен растаған сома{% else %}Магазин подтвердил{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Расталған бөлігі{% else %}Подтверждённая часть{% endif %}{% endif %}: <strong>{{ quote.confirmed_subtotal|money }} ₸</strong></p>
+        <a href="{% url 'accounts:whole_request' req.pk %}">{% if LANGUAGE_CODE == 'kk' %}Өтінім{% else %}Заявка{% endif %} #{{ req.pk }}</a>
+      </div>
+      {% endwith %}
+    {% elif stage.code != 'waiting' or not forloop.first %}
+      <p><a href="{% url 'accounts:whole_request' req.pk %}">{{ req.request_snapshot.supplier_name }} · #{{ req.pk }}</a> · {{ req.get_status_display|system_text }}</p>
+    {% endif %}
+  {% endfor %}
+  <div class="dashboard-card" id="saved-estimate">
+    <h2>{% if LANGUAGE_CODE == 'kk' %}Сақталған еден сметасы{% else %}Сохранённая смета пола{% endif %} #{{ saved.pk }}</h2>
+    {% if saved.snapshot.known_area %}<p>{{ saved.snapshot.known_area|money }} м²</p>{% endif %}
+    {% if not priced_positions %}<p><strong>{% if LANGUAGE_CODE == 'kk' %}Дүкен құнын нақтылайды{% else %}Магазин уточнит стоимость{% endif %}</strong></p>
+    {% elif saved.snapshot.materials_total != None and not saved.snapshot.unknown_rooms %}<p>{% if LANGUAGE_CODE == 'kk' %}Материалдардың болжалды құны{% else %}Ориентир по материалам{% endif %}: <strong>{{ saved.snapshot.materials_total|money }} ₸</strong></p>
+    {% else %}<p>{% if LANGUAGE_CODE == 'kk' %}Бағасы белгілі позициялардың болжалды сомасы{% else %}Ориентир по известным ценам{% endif %}: <strong>{{ saved.snapshot.priced_subtotal|money }} ₸</strong></p>{% endif %}
+    <p>{% if LANGUAGE_CODE == 'kk' %}Нұсқа бекітілді. Жұмыс пен белгісіз бағалар кірмейді.{% else %}Эта версия зафиксирована. Работы и неизвестные цены не включены.{% endif %}</p>
+    {% include 'accounts/whole_catalog_version.html' with version=saved.snapshot.price_version %}
+    {% include 'accounts/whole_package_example.html' with example=saved.snapshot.package_example %}
+    {% include 'accounts/whole_lines.html' with lines=saved.snapshot.procurement %}
+  </div>
+</section>
+{% endblock %}

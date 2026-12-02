@@ -134,7 +134,17 @@ def client_dashboard(request):
         return redirect('accounts:dashboard_client')
 
     profile = request.user.profile
-    projects = request.user.client_projects.all()[:10]
+    from .whole_journey import project_stage
+    projects = list(request.user.client_projects.all()[:10])
+    for project in projects:
+        floor_requests = (ServiceRequest.objects.filter(project=project, client=request.user,
+                          whole_estimate__project=project, request_type='supplier')
+                          .select_related('whole_estimate__source__upload', 'whole_offer').order_by('-pk'))
+        active_req = floor_requests.filter(agreement__kind='materials').first() or floor_requests.first()
+        receipt = active_req.whole_estimate if active_req else project.whole_estimates.select_related('source__upload').order_by('-pk').first()
+        if receipt:
+            project.floor_receipt = receipt
+            project.floor_stage = project_stage(request.user, receipt, active_req)
     calculations = Calculation.objects.filter(project__user=request.user).select_related('project')[:10]
     requests = (
         ServiceRequest.objects.filter(client=request.user)

@@ -13,7 +13,12 @@
 .whole-manual{padding:0 14px 15px}.whole-manual select{width:100%;min-height:42px;border:1px solid #cbd7e5;border-radius:8px;background:#fff;color:#233d5c;padding:10px 12px;font:inherit}
 
 .whole-purchase-note{margin:0 14px 12px}
-@media(max-width:600px){#whole-result:has(.whole-correction input:focus) .whole-actions>[data-request-offer]{display:none}}
+/* The fixed checkout strip must not move back over a correction button as
+   focus moves from an input to the button during a tap. */
+@media(max-width:600px){
+  html:has(#whole-result){scroll-padding-bottom:120px}
+  #whole-result:has(.whole-correction:focus-within) .whole-actions{display:none}
+}
 
 /* The phone room header must not overlap the native coverage control. */
 @media(max-width:600px){
@@ -25,3 +30,18 @@
   #whole-result:not(.whole-enhanced) .whole-room-details:not([open]){padding-bottom:110px}
   #whole-result:not(.whole-enhanced) .whole-room-details[open] .whole-room-body{margin-top:110px}
 }
+
+/* A readable purchase proof uses the actual frozen estimate, not a diagram. */
+.whole-package-proof{min-width:0;padding:18px clamp(14px,3vw,23px);margin:18px 0;border:1px solid #cfe0f1;border-radius:14px;background:#f7fbff}
+.whole-package-proof h2{margin:0 0 6px;font-size:clamp(19px,3vw,22px)}
+.whole-package-proof p{margin:8px 0 0;overflow-wrap:anywhere}
+.whole-package-steps{margin:10px 0;padding-left:19px;display:grid;gap:5px}
+.whole-package-steps li{padding:5px 0;overflow-wrap:anywhere}
+.whole-package-steps span,.whole-package-steps small{display:block}
+.whole-stage{min-width:0;overflow-wrap:anywhere}
+.whole-stage h1{margin:4px 0 8px}
+.whole-stage h2{font-size:1.13rem;margin:4px 0 8px}
+.whole-stage .btn,.whole-actions--guided .btn{white-space:normal;text-align:center}
+.whole-stage form{margin:12px 0 0}
+.whole-stage-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+@media(max-width:600px){.whole-actions--guided>.btn--primary,.whole-stage .btn--primary{width:100%;display:inline-flex;justify-content:center}.whole-stage .btn--primary{min-height:44px}}
