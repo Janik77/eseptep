@@ -49,7 +49,7 @@ try{
    // Keyboard disclosure and aggregate list, native select remain keyboard-operable.
    await page.locator('#details-0 summary').focus();await page.keyboard.press('Enter');
    assert.equal(await page.locator('#details-0[open]').count(),1);
-   await page.locator('#purchase summary').click();assert.equal(await page.locator('#purchase .whole-materials li').count(),11);
+   await page.locator('#purchase > summary').click();assert.equal(await page.locator('#purchase .whole-materials li').count(),11);
    checks.push({width,language,rooms:5,area:72,subtotal:61200,unpriced:7,autosave:true,failedPostPreservesResult:true,realApiCalls:0});
   }
   const video=page.video();await context.close();await video.saveAs(`${output}/coverage-switch-${width}.webm`);

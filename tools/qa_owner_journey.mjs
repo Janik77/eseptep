@@ -201,7 +201,7 @@ try {
   assert.equal(await page.locator('.whole-room').count(), 5);
   await shot(page, 'floor-result');
   const formula = page.locator('[data-procurement-example]');
-  if (!(await formula.isVisible())) await page.locator('#purchase summary').click();
+  if (!(await formula.isVisible())) await page.locator('#purchase > summary').click();
   await formula.waitFor();
   const formulaText = (await formula.innerText()).replace(/\s+/g,' ');
   for (const word of language === 'ru' ? [/площад/i,/запас/i,/упаков|упак\./i,/цен[аыу]|₸/i,/=/i] :
