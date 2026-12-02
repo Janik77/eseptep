@@ -47,11 +47,21 @@ try{
    await change(page,original);
    // Deliberate local transport failure: server never receives this POST; old result must remain.
    const old=await revision(page);
-   await page.route('**/projects/1/whole/',route=>route.request().method()==='POST'?route.abort('failed'):route.continue());
+   const resultURL = new URL(page.url());
+   const currentPlan = url => url.origin === resultURL.origin && url.pathname === resultURL.pathname;
+   let intercepted = 0;
+   const abortSave = route => {
+     if (route.request().method() !== 'POST') return route.continue();
+     intercepted++;
+     return route.abort('failed');
+   };
+   await page.route(currentPlan, abortSave);
+   await page.waitForFunction(() => !document.querySelector('#finish-0')?.disabled);
    await page.locator('#finish-0').selectOption(alternate);
    await page.locator('#whole-feedback[data-error]').waitFor();
+   assert.equal(intercepted, 1, 'actual plan update was intercepted in the current context');
    assert.equal(await revision(page),old);assert.equal(await page.locator('#finish-0').inputValue(),original);
-   await page.unroute('**/projects/1/whole/');
+   await page.unroute(currentPlan, abortSave);
    // Keyboard disclosure and aggregate list, native select remain keyboard-operable.
    await page.locator('#details-0 summary').focus();await page.keyboard.press('Enter');
    assert.equal(await page.locator('#details-0[open]').count(),1);
