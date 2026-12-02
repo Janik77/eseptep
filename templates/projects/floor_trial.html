@@ -1,0 +1,16 @@
+{% load i18n static %}
+<section class="floor-trial" aria-labelledby="floor-trial-title">
+    <img src="{% static 'img/floor-trial-40.svg' %}" width="144" height="108" alt="" aria-hidden="true">
+    <div>
+        <p class="floor-trial__eyebrow">{% if LANGUAGE_CODE == 'kk' %}ЖИ қолданылмайтын оқу үлгісі{% else %}Учебный пример без ИИ{% endif %}</p>
+        <h2 id="floor-trial-title">{% if LANGUAGE_CODE == 'kk' %}Екі бөлмелі пәтер · 40 м²{% else %}Двухкомнатная квартира · 40 м²{% endif %}</h2>
+        <div class="result-actions">
+            <form method="post" action="{% url 'projects:upload' %}">
+                {% csrf_token %}
+                <input type="hidden" name="sample" value="apartment-40">
+                <button class="btn btn--primary" type="submit">{% if LANGUAGE_CODE == 'kk' %}Дайын пәтерде байқап көру{% else %}Попробовать на готовой квартире{% endif %}</button>
+            </form>
+            <a class="btn btn--secondary" href="#own-plan">{% translate 'Загрузить свой план' %}</a>
+        </div>
+    </div>
+</section>

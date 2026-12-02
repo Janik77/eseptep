@@ -1,5 +1,6 @@
 """Synthetic fixtures only; deliberately labeled and no external analysis."""
 import json
+from hashlib import sha256
 from pathlib import Path
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -7,6 +8,7 @@ from django.http import Http404
 from django.shortcuts import redirect
 from django.views.decorators.http import require_POST
 from .models import ProjectUpload, PlanAnalysis
+from .floor_workspace import DEMO_KEY, DEMO_ROOMS, demo_source
 from .plan_analysis import analysis_identity, area
 
 from .views import accessible_uploads
@@ -31,21 +33,23 @@ def choose_sample(request):
 
 def open_sample(request, key, *, only_catalog=False):
     sample = next((item for item in _catalog() if item['key'] == key), None)
-    if key not in SAMPLES or (only_catalog and sample is None):
+    if key == DEMO_KEY:
+        sample = {'ground_truth': DEMO_ROOMS}
+    if (key not in SAMPLES and key != DEMO_KEY) or (only_catalog and sample is None):
         raise Http404
+    source = demo_source() if key == DEMO_KEY else Path(settings.BASE_DIR,'tests','fixtures','plans',SAMPLES[key])
+    raw = source.read_bytes()
     if not request.user.is_authenticated and not request.session.session_key:
         request.session.create()
     marker='MEETING_SAMPLE:'+key
     upload=accessible_uploads(request).filter(comment=marker).first()
     if upload is None:
-        raw=Path(settings.BASE_DIR,'tests','fixtures','plans',SAMPLES[key]).read_bytes()
         upload=ProjectUpload(user=request.user if request.user.is_authenticated else None,
             guest_session_key='' if request.user.is_authenticated else request.session.session_key,
-            comment=marker,ai_status='not_started',ai_summary={})
-        upload.file.save(SAMPLES[key],ContentFile(raw),save=True)
+            comment=marker,ai_status='not_started',ai_summary={}, source_sha256=sha256(raw).hexdigest())
+        upload.file.save(source.name,ContentFile(raw),save=True)
     if sample:
         # Use only repository-owned example bytes, not user-controlled uploads.
-        raw = Path(settings.BASE_DIR, 'tests', 'fixtures', 'plans', SAMPLES[key]).read_bytes()
         preview = sample['ground_truth']
         rooms = [dict(name=row['name'], kind=row['kind'], area=area(row['area']), page=row['page'],
             source='stated', visual_evidence='', evidence='', finish=None) for row in preview]

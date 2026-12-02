@@ -4,11 +4,11 @@ from .models import PriceBook
 from .material_keys import material_key
 
 
-def quotation(slug, variant, materials, book, *, include_packs=False):
-    if book is None:
+def quotation(slug, variant, materials, book, *, include_packs=False, pack_overrides=None):
+    if book is None and not pack_overrides:
         return None
-    entries = book.entries.filter(calculator_slug=slug, variant_key=variant)
-    if not include_packs:
+    entries = book.entries.filter(calculator_slug=slug, variant_key=variant) if book else []
+    if book and not include_packs:
         # Standalone calculators still quote only their original selling unit.
         entries = entries.filter(price_basis='canonical')
     entries = {(p.material_key, p.unit): p for p in entries}
@@ -18,30 +18,37 @@ def quotation(slug, variant, materials, book, *, include_packs=False):
         if quantity <= 0:
             continue
         price = entries.get((material_key(row['title'], row['unit']), row['unit']))
-        if price is None:
-            missing.append({'material_title': row['title'], 'unit_label': row['unit'], 'quantity': str(quantity)})
-            continue
+        override = (pack_overrides or {}).get((row['title'], row['unit'])) if include_packs else None
+        coverage = override if override is not None else price.pack_coverage if include_packs and price else None
         metadata = {}
         billed_quantity = quantity
-        unit_price = price.price
-        if include_packs and price.pack_coverage is not None:
-            billed_quantity = (quantity / price.pack_coverage).to_integral_value(rounding=ROUND_CEILING)
-            metadata = {'price_basis': 'pack', 'pack_coverage': format(price.pack_coverage.normalize(), 'f'),
+        if coverage is not None:
+            billed_quantity = (quantity / coverage).to_integral_value(rounding=ROUND_CEILING)
+            metadata = {'price_basis': 'pack', 'pack_coverage': format(coverage.normalize(), 'f'),
                         'purchase_quantity': str(billed_quantity), 'purchase_unit': 'pack',
-                        'purchase_covered_quantity': format((billed_quantity * price.pack_coverage).normalize(), 'f')}
-            if price.price_basis == 'canonical':
-                unit_price = (price.price * price.pack_coverage).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-                if not unit_price:
-                    # A positive catalog price must not silently become free after conversion.
-                    missing.append({'material_title': row['title'], 'unit_label': row['unit'], 'quantity': str(quantity)})
-                    continue
-                metadata['catalog_unit_price'] = str(price.price)
+                        'purchase_covered_quantity': format((billed_quantity * coverage).normalize(), 'f')}
+        key = material_key(row['title'], row['unit'])
+        details = {'material_key': key, 'material_title': row['title'], 'unit_label': row['unit'],
+                   'quantity': str(quantity), **metadata}
+        if price is None or (price.price_basis == 'pack' and coverage != price.pack_coverage):
+            # A price for one exact pack is not a price for a different pack.
+            missing.append(details)
+            continue
+        unit_price = price.price
+        if coverage is not None and price.price_basis == 'canonical':
+            unit_price = (price.price * coverage).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+            if not unit_price:
+                # A positive catalog price must not silently become free after conversion.
+                missing.append(details)
+                continue
+            details['catalog_unit_price'] = str(price.price)
         line_total = (billed_quantity * unit_price).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         total += line_total
-        rows.append({'material_key': price.material_key, 'material_title': row['title'], 'unit_label': row['unit'], 'quantity': str(quantity),
-                     'unit_price': str(unit_price), 'line_total': str(line_total), **metadata})
-    return {'store_name': book.store_name, 'version': book.version, 'source_note': book.source_note,
-            'price_date': book.price_date.isoformat(), 'currency': 'KZT', 'method_version': 'reference-quantities@pilot-exact-match-v2',
+        rows.append({**details, 'unit_price': str(unit_price), 'line_total': str(line_total)})
+    return {'store_name': book.store_name if book else None, 'version': book.version if book else None,
+            'source_note': book.source_note if book else None,
+            'price_date': book.price_date.isoformat() if book else None, 'currency': 'KZT',
+            'method_version': 'reference-quantities@pilot-exact-match-v2',
             'variant_key': variant, 'rows': rows, 'missing': missing, 'complete': not missing and bool(rows),
             'subtotal': str(total), 'coverage': len(rows), 'required': len(rows) + len(missing)}
 

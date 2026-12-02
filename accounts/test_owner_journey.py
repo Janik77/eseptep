@@ -52,6 +52,8 @@ class GuidedJourneyTests(TestCase):
         self.saved.refresh_from_db()
         self.assertEqual(self.saved.snapshot, self.snapshot)
         page = self.client.get(first.url)
+        self.assertTrue(page.context['comparison']['date_changed'])
+        confirmed_date = page.context['comparison']['offered_date']
         state = page.context['offer_accept']
         data = {'action': 'accept_materials', 'offer_token': state['offer_token'],
                 'token': state['token'], 'confirm': 'yes'}
@@ -59,7 +61,14 @@ class GuidedJourneyTests(TestCase):
         for _ in range(2):
             self.assertRedirects(self.client.post(first.url, data), contract_url)
         self.assertEqual(Agreement.objects.count(), 1)
-        self.assertEqual(Agreement.objects.get().request_id, req.pk)
+        agreement = Agreement.objects.get()
+        self.assertEqual(agreement.request_id, req.pk)
+        self.assertEqual(agreement.versions.get(revision=1).ends_on.isoformat(), confirmed_date)
+        from repairs.contract_service import initialize_contract
+        contract = initialize_contract(self.owner, self.project.pk, 'materials', 'ru')
+        self.assertEqual(contract.confirmed_snapshot['ends_on'], confirmed_date)
+        self.assertContains(self.client.get(contract_url), 'Доставить не позднее: ' + confirmed_date)
+        self.assertContains(self.client.get(reverse('accounts:whole_saved', args=[self.saved.pk])), 'Открыть договор')
         self.client.logout()
         self.assertIn(f'?next={contract_url}', self.client.get(contract_url).url)
         self.client.force_login(self.other)

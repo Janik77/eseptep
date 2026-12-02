@@ -15,6 +15,7 @@
     </div>
     <div class="whole-stage-links">
       <a href="{% url 'accounts:whole_saved' saved.pk %}#saved-estimate" data-reopen-estimate>{% if LANGUAGE_CODE == 'kk' %}Сақталған сметаны ашу{% else %}Открыть сохранённую смету{% endif %}</a>
+      {% if saved.source.upload_id %}<a href="{% url 'projects:whole_plan' saved.source.upload_id %}" data-reopen-plan>{% if LANGUAGE_CODE == 'kk' %}Жоспардың ағымдағы нұсқасы{% else %}Текущий вариант плана{% endif %}</a>{% endif %}
       <a href="{% url 'accounts:saved_whole_pdf' saved.pk %}">PDF</a>
     </div>
   </div>

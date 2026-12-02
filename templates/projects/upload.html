@@ -2,15 +2,15 @@
 
 {% block title %}{% translate 'Загрузить проект — ESEPTEP' %}{% endblock %}
 
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}"><link rel="stylesheet" href="{% static 'css/floor-workspace.css' %}">{% endblock %}
 {% block content %}
 <section class="page-hero page-hero--compact project-upload-hero">
     <h1>{% if LANGUAGE_CODE == 'kk' %}Жоспар бойынша есептеу{% else %}Рассчитать по плану{% endif %}</h1>
     <p>{% if LANGUAGE_CODE == 'kk' %}Бөлмелер мен еден жабындарын таңдап, сатып алу тізімін алыңыз.{% else %}Уточните комнаты и покрытия, чтобы получить список материалов для пола.{% endif %}</p>
 </section>
 
+{% include 'projects/floor_trial.html' %}
 <div class="result-actions">
-    <a class="btn btn--primary" href="#own-plan">{% translate 'Загрузить свой план' %}</a>
     <a class="btn btn--secondary" href="#typical-plans" data-open-typical>{% if LANGUAGE_CODE == 'kk' %}Дайын жоспарды таңдау{% else %}Выбрать готовый план{% endif %}</a>
 </div>
 <details id="typical-plans" class="typical-plans">

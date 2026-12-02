@@ -34,6 +34,7 @@
       if (!updated?.dataset.estimate || updated.querySelector('.whole-error')) throw new Error('');
       root.replaceWith(updated); enhance();
       expanded.forEach(id => { const item = document.getElementById(id); if (item?.tagName === 'DETAILS') item.open = true; });
+      document.dispatchEvent(new Event('eseptep:estimate-rendered'));
       const nextFocus = focused && document.getElementById(focused);
       nextFocus?.focus({preventScroll:true});
       window.scrollTo({top:oldScroll, behavior:'instant'});

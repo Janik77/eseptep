@@ -11,6 +11,7 @@
     {% include 'accounts/whole_lines.html' with lines=snapshot.lines %}
     {% include 'accounts/whole_request_subtotal.html' %}
     {% include 'accounts/whole_catalog_version.html' with version=saved.snapshot.price_version %}
+    {% if snapshot.delivery_date %}<p>{% if LANGUAGE_CODE == 'kk' %}Қалаған жеткізу күні{% else %}Желаемая дата доставки{% endif %}: {{ snapshot.delivery_date }}</p>{% endif %}
     <a href="{% url 'accounts:whole_preview' saved.pk %}">{% if LANGUAGE_CODE == 'kk' %}Таңдауды өзгерту{% else %}Изменить выбор{% endif %}</a>
     <form method="post" class="whole-request-confirm">{% csrf_token %}
       <input type="hidden" name="token" value="{{ token }}">
@@ -24,6 +25,7 @@
       <fieldset class="whole-pick-list"><legend>{% if LANGUAGE_CODE == 'kk' %}Дүкенге тек белгіленген позициялар жіберіледі{% else %}Магазин получит только отмеченные позиции{% endif %}</legend>
       {% for row in snapshot.lines %}<label class="whole-pick"><input type="checkbox" name="line" value="{{ row.line_id }}" checked><span>{{ row.title|system_text }}{% include 'accounts/whole_quantity.html' %}</span></label>{% endfor %}
       </fieldset>
+      <label class="whole-delivery-date">{% if LANGUAGE_CODE == 'kk' %}Қалаған жеткізу күні (міндетті емес){% else %}Желаемая дата доставки (необязательно){% endif %} <input type="date" name="delivery_date"></label>
       <button type="submit" class="btn btn--primary">{% if LANGUAGE_CODE == 'kk' %}Сұранысты тексеру{% else %}Проверить запрос{% endif %}</button>
     </form>
   {% endif %}

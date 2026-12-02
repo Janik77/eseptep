@@ -1,5 +1,7 @@
 """Stage of one owned estimate; prepared responses are local synthetic data only."""
 from copy import deepcopy
+from datetime import timedelta
+from decimal import Decimal
 import uuid
 from django.conf import settings
 from django.core import signing
@@ -7,6 +9,7 @@ from django.db import transaction
 from django.db.models import F
 from django.http import Http404, QueryDict
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import get_language
 
 from .models import SavedWholeEstimate, ServiceRequest, WholeSupplierOffer
@@ -139,7 +142,8 @@ def prepare_demo_answer(user, receipt):
     if not repair.enabled or repair.city_id != city.pk:
         raise Http404
     rows = quote_rows(receipt)
-    snapshot = {'schema': 'whole-offer-v1', 'demo': True, 'prepared_demo': True, 'saved_id': receipt.pk,
+    delivery = timezone.localdate() + timedelta(days=7)
+    snapshot = {'delivery_date': delivery.isoformat(), 'schema': 'whole-offer-v1', 'demo': True, 'prepared_demo': True, 'saved_id': receipt.pk,
                 'project_title': receipt.project.title, 'city': receipt.project.city,
                 'supplier_name': supplier.company_name, 'lines': rows,
                 'priced_subtotal': receipt.snapshot.get('priced_subtotal'),
@@ -148,10 +152,12 @@ def prepare_demo_answer(user, receipt):
         defaults={'client': user, 'project': receipt.project, 'request_type': 'supplier',
                   'request_snapshot': snapshot, 'status': ServiceRequest.Status.RESPONDED})
     if created:
-        post = {}  # The prepared label is rendered in the viewer’s language.
+        post = {'delivery_date': (delivery + timedelta(days=2)).isoformat()}
         for row in rows:
             post[f"availability_{row['line_id']}"] = 'available'
             post[f"price_{row['line_id']}"] = _demo_price(row)
+            if row['title'] == 'Мусорные мешки':
+                post[f"offered_quantity_{row['line_id']}"] = str(Decimal(row.get('purchase_quantity', row['quantity'])) + 1)
         WholeSupplierOffer.objects.create(request=req, supplier=supplier, snapshot=offer_snapshot(post, snapshot))
     return req
 
@@ -187,13 +193,13 @@ def project_stage(user, receipt, req=None):
                              'Шартты ашу' if created else 'Жеткізу шартын жасау'), url=contract['url'])
     if req.status in (ServiceRequest.Status.ACCEPTED, ServiceRequest.Status.REJECTED, ServiceRequest.Status.CLOSED):
         return dict(code='closed', heading=req.get_status_display(),
-                    label=tr('Проверить заявку', 'Өтінімді тексеру'), url=url)
+                    label=tr('Открыть отправленный состав', 'Жіберілген құрамды ашу'), url=url)
     if hasattr(req, 'whole_offer'):
         return dict(code='answered', heading=tr('Магазин ответил', 'Дүкен жауап берді'),
                     detail=tr('Следующий шаг за вами: проверьте цену и наличие.',
                               'Келесі қадам сізде: баға мен қолжетімділікті тексеріңіз.'),
-                    label=tr('Открыть ответ магазина', 'Дүкеннің жауабын ашу'), url=url)
-    return dict(code='waiting', heading=tr('Ждём ответ магазина', 'Дүкеннің жауабын күтеміз'),
+                    label=tr('Посмотреть предложение', 'Ұсынысты қарау'), url=url)
+    return dict(code='waiting', heading=tr('Сейчас отвечает магазин', 'Қазір дүкен жауап береді'),
                 detail=tr('Сейчас ход за магазином. Его ответ появится в этом проекте.',
                           'Кезек дүкенде. Жауап осы жобада пайда болады.'),
-                label=tr('Проверить заявку', 'Өтінімді тексеру'), url=url)
+                label=tr('Открыть отправленный состав', 'Жіберілген құрамды ашу'), url=url)

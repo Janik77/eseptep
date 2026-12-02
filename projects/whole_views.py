@@ -11,7 +11,7 @@ from .views import accessible_uploads
 from .models import WholePlanEstimate
 from .plan_views import current_analysis
 from .plan_analysis import analyze, PlanError, area, PARSER_VERSION
-from .whole_plan import initial_rooms, persist_estimate, FINISHES, EstimateChanged
+from .whole_plan import initial_rooms, persist_estimate, FINISHES, EstimateChanged, purchase_option
 
 
 @require_http_methods(['GET', 'POST'])
@@ -66,7 +66,7 @@ def whole_plan(request, pk):
                     manual_error = 'Расчёт изменился. Откройте актуальную версию.' if not kk else 'Есеп өзгерді. Ағымдағы нұсқаны ашыңыз.'
                 else:
                     return redirect('projects:whole_plan', pk=pk)
-        elif action in ('update', 'save', 'supplier_simulate'):
+        elif action in ('update', 'update_purchase', 'save', 'supplier_simulate'):
             if not estimate or str(estimate.pk) != request.POST.get('estimate_id'):
                 return HttpResponseBadRequest('Есеп өзгерді. Бетті жаңартыңыз.' if (get_language() or '').startswith('kk') else 'Расчёт уже изменился. Обновите страницу перед следующей правкой.')
             if action == 'update':
@@ -104,6 +104,35 @@ def whole_plan(request, pk):
                     return HttpResponseBadRequest('Есеп өзгерді. Бетті жаңартып, қайталаңыз.' if (get_language() or '').startswith('kk') else 'Расчёт изменился. Обновите страницу и повторите изменение.')
                 except (ValueError, StopIteration):
                     return HttpResponseBadRequest('Бөлмені, жабынды және ауданды тексеріңіз (кемінде 1 м²).' if (get_language() or '').startswith('kk') else 'Проверьте комнату, покрытие и площадь (не менее 1 м²).')
+            elif action == 'update_purchase':
+                finish = request.POST.get('finish')
+                target = next((p for p in estimate.snapshot['procurement']
+                               if p['finish'] == finish and 'purchase_settings' in p), None)
+                try:
+                    if target is None:
+                        raise ValueError
+                    all_options = deepcopy(estimate.snapshot.get('purchase_options', {}))
+                    options = all_options.setdefault(finish, {})
+                    for key in ('reserve_percent', 'pack_coverage'):
+                        if key not in request.POST:
+                            continue
+                        if key == 'reserve_percent' and not target['purchase_settings']['reserve_editable']:
+                            raise ValueError
+                        value = purchase_option(request.POST[key], reserve=key == 'reserve_percent')
+                        if value is None:
+                            options.pop(key, None)
+                        else:
+                            options[key] = value
+                    if not options:
+                        all_options.pop(finish)
+                    persist_estimate(upload, estimate.snapshot['rooms'], estimate.snapshot['analysis_id'],
+                                     expected_id=estimate.pk, purchase_options=all_options)
+                except EstimateChanged:
+                    return HttpResponseBadRequest('Есеп өзгерді. Бетті жаңартыңыз.' if kk else
+                                                  'Расчёт изменился. Обновите страницу.')
+                except ValueError:
+                    return HttpResponseBadRequest('Қорды (0–35%) және қаптаманы (0,01–100 м²) тексеріңіз.' if kk else
+                                                  'Проверьте запас (0–35%) и фасовку (0,01–100 м²).')
             elif action == 'supplier_simulate':
                 if not settings.ESEPTEP_DEMO_MODE:
                     return HttpResponseBadRequest('Supplier simulation is available only in demo mode.')
@@ -140,11 +169,17 @@ def whole_plan(request, pk):
                         translated = kz + name[len(ru):]
                         break
             room['display_name'] = translated
+    from .floor_workspace import ROOM_SHAPES, is_interactive_demo
+    interactive = bool(display_snapshot and is_interactive_demo(upload, analysis))
+    if interactive:
+        for room in display_snapshot['rooms']:
+            if 0 <= room['index'] < len(ROOM_SHAPES):
+                room['shape'] = ROOM_SHAPES[room['index']]
     from .plan_access import plan_ai_state
     state = plan_ai_state(request.user)
     return render(request, 'projects/whole_plan.html', {
         'upload': upload, 'analysis': analysis, 'estimate': estimate,
-        'snapshot': display_snapshot, 'error': error, 'manual_input': manual_input, 'manual_error': manual_error,
+        'interactive_demo': interactive, 'snapshot': display_snapshot, 'error': error, 'manual_input': manual_input, 'manual_error': manual_error,
         'analysis_available': state in ('live', 'demo'),
         'plan_ai_state': state,
         'preferred_journey': bool(getattr(settings, 'ESEPTEP_GUIDED_DEMO', False) or not settings.ESEPTEP_DEMO_MODE),

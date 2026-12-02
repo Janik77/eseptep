@@ -1,0 +1,24 @@
+{% load eseptep_i18n %}
+{% if interactive_demo %}
+<section class="floor-map-panel" aria-labelledby="floor-map-title">
+    <h2 id="floor-map-title">{% if LANGUAGE_CODE == 'kk' %}Пәтер жоспары{% else %}План квартиры{% endif %}</h2>
+    <p class="floor-tip" data-floor-tip>{% if LANGUAGE_CODE == 'kk' %}Еден жабынын таңдау үшін бөлмені басыңыз.{% else %}Нажмите на комнату, чтобы выбрать покрытие.{% endif %}</p>
+    <div class="floor-map">
+        {% for room in snapshot.rooms %}
+            {% if room.shape %}
+                <a href="#room-control-{{ room.index }}" id="floor-map-room-{{ room.index }}" data-floor-map="{{ room.index }}" aria-label="{{ room.display_name }}{% if room.known %}, {{ room.area|money }} м²{% endif %}" style="--room-x:{{ room.shape.x }}%;--room-y:{{ room.shape.y }}%;--room-w:{{ room.shape.w }}%;--room-h:{{ room.shape.h }}%;">
+                    <span>{{ room.shape.label }}</span><strong>{{ room.display_name }}</strong><small>{% if room.known %}{{ room.area|money }} м²{% else %}? м²{% endif %}</small>
+                </a>
+            {% endif %}
+        {% endfor %}
+    </div>
+    <a class="floor-source" href="{% url 'projects:plan_image' upload.pk preview_page %}" target="_blank" rel="noopener">{% if LANGUAGE_CODE == 'kk' %}Оқу сызбасының түпнұсқасы{% else %}Оригинал учебного чертежа{% endif %}</a>
+    <div class="floor-selection" data-floor-selection aria-live="polite" hidden></div>
+</section>
+{% elif analysis %}
+<section class="floor-map-panel" aria-labelledby="floor-source-title">
+    <h2 id="floor-source-title">{% if LANGUAGE_CODE == 'kk' %}Сызбаның түпнұсқасы{% else %}Оригинал плана{% endif %}</h2>
+    <p class="whole-muted">{% if LANGUAGE_CODE == 'kk' %}Бөлме шекаралары белгіленбеген. Аудан мен жабынды тізімнен тексеріп, түзетіңіз.{% else %}Границы комнат не размечены. Проверьте площади и выберите покрытие в списке.{% endif %}</p>
+    <a class="floor-original" href="{% url 'projects:plan_image' upload.pk preview_page %}" target="_blank" rel="noopener"><img loading="lazy" src="{% url 'projects:plan_image' upload.pk preview_page %}" alt="{% if LANGUAGE_CODE == 'kk' %}Жүктелген сызбаны үлкейту{% else %}Увеличить загруженный чертёж{% endif %}"></a>
+</section>
+{% endif %}

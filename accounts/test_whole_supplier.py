@@ -101,6 +101,41 @@ class WholeSupplierTests(TestCase):
         self.assertIn('24 упак.',text)
         self.assertIn('2448.00',text)
 
+    def test_buyer_compares_actual_changed_pack_price_quantity_and_date(self):
+        row = self.source.snapshot['procurement'][0]
+        row.update(quantity='51', purchase_quantity='24', purchase_unit='pack', price_basis='pack',
+                   pack_coverage='2.2', unit_price='102', line_total='2448.00')
+        self.source.save(update_fields=['snapshot'])
+        saved = self.saved()
+        preview = reverse('accounts:whole_preview', args=[saved.pk])
+        review = self.client.get(preview, {'select': '1', 'line': ['0'], 'delivery_date': '2026-12-10'})
+        self.assertContains(review, '2026-12-10')
+        request = self.client.post(preview, {'token': review.context['token'], 'confirm': 'yes'})
+        sent = self.client.get(request.url)
+        self.assertContains(sent, 'Сейчас отвечает магазин')
+        self.assertContains(sent, 'Открыть отправленный состав')
+        self.client.force_login(self.vendor)
+        token = self.client.get(request.url).context['token']
+        data = {'token': token, 'price_0': '105', 'availability_0': 'available', 'delivery_date': '2026-12-12'}
+        self.assertContains(self.client.post(request.url, {**data, 'offered_quantity_0': '25.5'}), 'Проверьте цены')
+        self.assertFalse(WholeSupplierOffer.objects.exists())
+        self.assertEqual(self.client.post(request.url, {**data, 'offered_quantity_0': '25'}).status_code, 302)
+        self.client.force_login(self.owner)
+        compared = self.client.get(request.url)
+        for label in ('Запрошено', 'Подтверждено магазином', 'Количество изменилось',
+                      'Цена за единицу изменилась', 'Дата доставки изменилась'):
+            self.assertContains(compared, label)
+        self.assertEqual(compared.context['comparison']['requested_subtotal'], '2448.00')
+        self.assertEqual(compared.context['offer'].snapshot['total'], '2625.00')
+        self.assertEqual(compared.context['comparison']['rows'][0]['offered_qty'], '25')
+        self.assertEqual(compared.context['comparison']['rows'][0]['requested_qty'], '24')
+        self.assertContains(self.client.get(reverse('accounts:whole_saved', args=[saved.pk])),
+                            'Посмотреть предложение')
+        saved.refresh_from_db()
+        self.assertEqual(saved.snapshot['procurement'][0]['purchase_quantity'], '24')
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(request.url).status_code, 404)
+
     def test_save_preview_request_are_owned_immutable_and_idempotent(self):
         req=self.requested()
         saved=SavedWholeEstimate.objects.get()

@@ -45,3 +45,23 @@
 .whole-stage form{margin:12px 0 0}
 .whole-stage-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
 @media(max-width:600px){.whole-actions--guided>.btn--primary,.whole-stage .btn--primary{width:100%;display:inline-flex;justify-content:center}.whole-stage .btn--primary{min-height:44px}}
+
+/* The offer comparison shows the exact sent terms and response side by side. */
+.whole-quote-terms{margin:12px 0}
+.whole-quote-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.whole-quote-columns>div{padding:9px;border:1px solid #dfe7ef;border-radius:10px;overflow-wrap:anywhere}
+.whole-quote-columns span{display:block}
+.whole-quote-change{font-weight:600;color:#304f74}
+.whole-offer-lines li>div{flex:1;min-width:0}
+.whole-offer-lines li>div>strong{white-space:normal}
+.whole-delivery-date{display:block;margin:10px 0}
+
+.whole-purchase .whole-materials li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px}
+.whole-purchase .whole-materials li>strong{max-width:none;text-align:right}
+.whole-purchase-math{grid-column:1/-1;min-width:0;border:1px solid #d9e5f2;border-radius:10px;padding:10px 12px;background:#f7faff}
+.whole-purchase-math>summary{color:#2463c5;cursor:pointer;font-weight:600}
+.whole-purchase-math dl{margin:12px 0;display:grid;gap:6px}
+.whole-purchase-math dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.whole-purchase-math dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.whole-purchase-options>small{flex-basis:100%}
+@media(max-width:600px){.whole-purchase .whole-materials li>strong{max-width:9rem}.whole-purchase-options>small{width:100%}}
