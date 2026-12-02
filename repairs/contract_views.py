@@ -88,6 +88,10 @@ def form_display(request, project, kind='', *, error='', status_code=200):
            'upload_error':error.startswith(('scan','file_', 'offline_fixture_only'))}
     if kind:
         agreement = get_agreement(repair, kind)
+        from .contract_service import real_agreement
+        if real_agreement(agreement):
+            ctx['labels'] = {**ctx['labels'], 'private': tr('Закрытый выпуск', 'Жабық нұсқа'),
+                             'demo': tr('Договор', 'Шарт')}
         contract = getattr(agreement, 'demo_contract', None)
         ctx.update(agreement=agreement)
         if contract is None:

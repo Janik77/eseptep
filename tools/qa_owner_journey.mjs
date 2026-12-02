@@ -283,7 +283,8 @@ try {
     const href = await plan.getAttribute('href');
     await plan.click();
     await wait(page,/\/projects\/\d+\/whole\//);
-    assert.equal(new URL(page.url()).pathname,href);
+    assert.equal(page.url(), new URL(href, app).href, 'reopened plan keeps its owned project context');
+    assert.match(new URL(page.url()).search, /^\?project=\d+$/);
     assert.equal(await page.locator('#finish-2').inputValue(),'spc');
     await page.goto(savedURL);
     await page.locator('[data-open-contract]').click();

@@ -48,7 +48,9 @@ def report(contract, rev):
         return word(lang, 'упак.', 'қапт.') if value in ('pack', 'упак.', 'қапт.') else value
     rows = [('title', kind_label(lang, contract.agreement.kind)),
             ('body', f'{status(lang)} · ESEPTEP.KZ · {word(lang, "Редакция", "Нұсқа")} {rev.revision}'),
-            ('body', word(lang, 'Демонстрационный документ. Не подписан.', 'Сынақ құжаты. Қол қойылмаған.'))]
+            ('body', (word(lang, 'Черновик на согласование. Не подписан.', 'Келісуге арналған жоба. Қол қойылмаған.')
+                      if snap.get('source_mode') == 'live'
+                      else word(lang, 'Демонстрационный документ. Не подписан.', 'Сынақ құжаты. Қол қойылмаған.')))]
     labels = headings(lang)
     if contract.agreement.kind == 'materials':
         labels['ends_on'] = word(lang, 'Доставить не позднее', 'Жеткізудің соңғы күні')

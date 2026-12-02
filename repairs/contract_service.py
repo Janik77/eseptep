@@ -44,6 +44,11 @@ def get_agreement(repair, kind):
     return match
 
 
+def real_agreement(agreement):
+    source = agreement.request.request_snapshot or {}
+    return source.get('demo') is False or source.get('schema') == 'turnkey-live-v1'
+
+
 def terms_snapshot(agreement, user):
     terms = current_terms(agreement)
     if terms is None:
@@ -60,6 +65,7 @@ def terms_snapshot(agreement, user):
     return {
         'customer': confirmer, 'provider': agreement.provider, 'offer': str(agreement.request_id),
         'terms_revision': terms.revision, 'total': total,
+        **({'source_mode': 'live'} if real_agreement(agreement) else {}),
         'starts_on': terms.starts_on.isoformat() if terms.starts_on else '',
         'ends_on': terms.ends_on.isoformat() if terms.ends_on else '',
         'description': terms.description, 'lines': terms.lines,
