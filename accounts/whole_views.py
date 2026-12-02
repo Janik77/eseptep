@@ -16,6 +16,7 @@ from .models import ClientProject, SavedWholeEstimate, WholeSupplierOffer, Servi
 from .views import role_required, _meeting_supplier
 from projects.models import WholePlanEstimate, ProjectUpload
 from .identifiers import parse_positive_id
+from .whole_comparison import compare_terms, date_text
 
 
 def tr(ru, kk):
@@ -112,6 +113,7 @@ def whole_preview(request, pk):
             ids = posted.get('ids') if isinstance(posted,dict) else None
         else:
             ids = request.GET.getlist('line') if reviewing else list(valid_ids)
+        requested_date = date_text(posted.get('delivery_date') if isinstance(posted, dict) else None) if request.method == 'POST' else date_text(request.GET.get('delivery_date'))
         if (not isinstance(ids,list) or not ids or len(ids)>len(valid_ids)
                 or any(not isinstance(i,str) or i not in valid_ids for i in ids)
                 or len(set(ids))!=len(ids)):
@@ -122,6 +124,8 @@ def whole_preview(request, pk):
         snapshot['lines'] = all_lines
         return render(request,'accounts/whole_preview.html',{'saved':saved,'snapshot':snapshot,'reviewing':False,
             'selection_error':tr('Выберите хотя бы одну позицию.', 'Кемінде бір позицияны таңдаңыз.')},status=400)
+    if requested_date:
+        snapshot['delivery_date'] = requested_date
     selected_ids = set(ids)
     snapshot['lines'] = [row for row in all_lines if row['line_id'] in selected_ids]
     priced_lines = [Decimal(row['line_total']) for row in snapshot['lines'] if row.get('line_total') is not None]
@@ -129,6 +133,8 @@ def whole_preview(request, pk):
     snapshot['unpriced_positions'] = len(snapshot['lines']) - len(priced_lines)
     payload = {'user':request.user.pk,'saved':saved.pk,'supplier':supplier.pk,
         'ids':[row['line_id'] for row in snapshot['lines']],'digest':digest(snapshot)}
+    if requested_date:
+        payload['delivery_date'] = requested_date
     if request.method == 'POST':
         if posted != payload or request.POST.get('confirm') != 'yes':
             return HttpResponseBadRequest(tr('Проверьте состав и подтвердите запрос заново.', 'Құрамын тексеріп, сұранысты қайта растаңыз.'))
@@ -178,13 +184,31 @@ def offer_snapshot(post, snapshot):
                     raise ValueError
             except InvalidOperation:
                 raise ValueError
+        quoted_qty = post.get('offered_quantity_'+key, '').strip().replace(',', '.')
+        quantity = Decimal(row.get('purchase_quantity', row['quantity']))
+        supplied = deepcopy(row)
+        if quoted_qty:
+            try:
+                offered = Decimal(quoted_qty)
+                if (len(quoted_qty) > 13 or not offered.is_finite() or not 0 < offered <= Decimal('9999999.9999')
+                        or offered.as_tuple().exponent < -4
+                        or (row.get('purchase_unit') == 'pack' and offered != offered.to_integral_value())):
+                    raise ValueError
+            except InvalidOperation:
+                raise ValueError
+            if offered != quantity:
+                quantity = offered
+                supplied['purchase_quantity' if row.get('purchase_quantity') is not None else 'quantity'] = str(offered)
+                if row.get('purchase_unit') == 'pack' and row.get('pack_coverage') is not None:
+                    supplied['purchase_covered_quantity'] = str(offered * Decimal(row['pack_coverage']))
         # Price alone is not a confirmed offer when stock is unknown/unavailable.
-        total=(price*Decimal(row.get('purchase_quantity', row['quantity']))).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if price is not None and availability=='available' else None
-        rows.append({**deepcopy(row),'unit_price':str(price) if price is not None else None,
+        total=(price*quantity).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if price is not None and availability=='available' else None
+        rows.append({**supplied,'unit_price':str(price) if price is not None else None,
             'availability':availability,'line_total':str(total) if total is not None else None})
     known=sum(Decimal(r['line_total']) for r in rows if r['line_total'] is not None)
     complete=bool(rows) and all(r['line_total'] is not None for r in rows)
-    return {'schema':'whole-supplier-offer-v1','lines':rows,'confirmed_subtotal':str(known) if any(r['line_total'] is not None for r in rows) else None,
+    offered_date = date_text(post.get('delivery_date'))
+    return {**({'delivery_date': offered_date} if offered_date else {}), 'schema':'whole-supplier-offer-v1','lines':rows,'confirmed_subtotal':str(known) if any(r['line_total'] is not None for r in rows) else None,
         'total':str(known) if complete else None,'unconfirmed':sum(r['line_total'] is None for r in rows),
         'message':post.get('message','').strip()[:2000]}
 
@@ -210,7 +234,7 @@ def whole_request(request, pk):
                 raise ValueError
             result=offer_snapshot(request.POST,req.request_snapshot)
         except (signing.BadSignature,ValueError):
-            error=tr('Проверьте цены и наличие. Суммы должны быть неотрицательными, до двух знаков после запятой.', 'Баға мен қолжетімділікті тексеріңіз. Сома теріс болмауы және үтірден кейін екі таңбадан аспауы тиіс.')
+            error=tr('Проверьте цены, количество, наличие и дату. Для упаковок нужно целое число.', 'Бағаны, санын, қолжетімділігін және күнін тексеріңіз. Қаптама саны бүтін болуы керек.')
         else:
             with transaction.atomic():
                 ServiceRequest.objects.filter(pk=req.pk).update(status=F('status'))
@@ -227,14 +251,15 @@ def whole_request(request, pk):
                     req.status='responded';req.save(update_fields=['status'])
             return redirect('accounts:whole_request',pk=pk)
     offer=WholeSupplierOffer.objects.filter(request=req,supplier_id=req.target_supplier_id).first()
-    quote_lines = [{**row, 'entered_price': request.POST.get('price_'+row['line_id'],'')[:12] if error else '',
+    quote_lines = [{**row, 'entered_quantity': request.POST.get('offered_quantity_'+row['line_id'],'')[:13] if error else '', 'entered_price': request.POST.get('price_'+row['line_id'],'')[:12] if error else '',
                     'entered_availability': request.POST.get('availability_'+row['line_id'],'unknown') if error else 'unknown'}
                    for row in req.request_snapshot['lines']]
     return render(request,'accounts/whole_request.html',{'service_request':req,'snapshot':req.request_snapshot,
-        'offer':offer,'is_recipient':recipient,'error':error,'quote_lines':quote_lines,
+        'offer':offer,'comparison':compare_terms(req.request_snapshot, offer.snapshot) if offer else None,'is_recipient':recipient,'error':error,'quote_lines':quote_lines,
         'offer_accept':accept_context(request.user, req) if offer and not recipient else None,
         'contract_state':material_contract_state(request.user, req) if not recipient else None,
         'stage':project_stage(request.user, req.whole_estimate, req) if not recipient else None,
+        'entered_delivery_date':request.POST.get('delivery_date','')[:10] if error else '',
         'entered_message':request.POST.get('message','')[:2000] if error else '',
         'token':signing.dumps({'request':req.pk,'supplier':req.target_supplier_id,'digest':digest(req.request_snapshot)},salt='whole-response-v1')})
 

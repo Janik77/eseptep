@@ -50,6 +50,8 @@ def report(contract, rev):
             ('body', f'{status(lang)} · ESEPTEP.KZ · {word(lang, "Редакция", "Нұсқа")} {rev.revision}'),
             ('body', word(lang, 'Демонстрационный документ. Не подписан.', 'Сынақ құжаты. Қол қойылмаған.'))]
     labels = headings(lang)
+    if contract.agreement.kind == 'materials':
+        labels['ends_on'] = word(lang, 'Доставить не позднее', 'Жеткізудің соңғы күні')
     if contract.template_version_id:
         rows.append(('body', word(lang, 'Версия шаблона', 'Үлгі нұсқасы') + f': {contract.template_version.revision}'))
     concise = bool(contract.template_version_id or details.get('_source_basis'))

@@ -178,7 +178,8 @@ def offer_rows(repair):
                 continue
             yield {'kind': 'materials', 'id': row.pk, 'provider': row.supplier.company_name,
                    'partner': row.supplier.user_id, 'request': row.request_id, 'total': str(total),
-                   'lines': lines, 'description': str(row.snapshot.get('message') or '')[:2000]}
+                   'lines': lines, 'description': str(row.snapshot.get('message') or '')[:2000],
+                   **({'delivery_date': row.snapshot['delivery_date']} if row.snapshot.get('delivery_date') else {})}
     if not repair.agreements.filter(kind='works').exists():
         candidates = MasterResponse.objects.filter(**identity,
             request__request_type__in=('master', 'full_repair'), request__target_master_id=F('master_id'),
@@ -298,7 +299,7 @@ def perform(user, project_id, data, upload=None):
         request.status = 'accepted'
         request.save(update_fields=['status'])
         Terms.objects.create(agreement=a, revision=1, total=match['total'], lines=match['lines'],
-            description=match['description'], proposed_by_id=match['partner'], accepted_by=user, accepted_at=timezone.now())
+            description=match['description'], ends_on=match.get('delivery_date'), proposed_by_id=match['partner'], accepted_by=user, accepted_at=timezone.now())
         payload = {'revision': 1}
     else:
         a, related = reference_row(repair, user, role, action, data)

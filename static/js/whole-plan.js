@@ -34,10 +34,11 @@
       if (!updated?.dataset.estimate || updated.querySelector('.whole-error')) throw new Error('');
       root.replaceWith(updated); enhance();
       expanded.forEach(id => { const item = document.getElementById(id); if (item?.tagName === 'DETAILS') item.open = true; });
+      document.dispatchEvent(new Event('eseptep:estimate-rendered'));
       const nextFocus = focused && document.getElementById(focused);
       nextFocus?.focus({preventScroll:true});
-      window.scrollTo({top:oldScroll, behavior:'instant'});
       document.getElementById('whole-feedback').textContent = labels[1];
+      window.scrollTo({top:oldScroll, behavior:'instant'});
     } catch (error) {
       if (select) select.value = select.dataset.previous;
       feedback.textContent = labels[2] + (error.userReason ? ' ' + error.userReason : '');

@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [ru-390, kk-390, ru-1440, kk-1440, own-file, own-file-provider-failure]
+        scenario: [ru-390, kk-390, ru-1440, kk-1440, own-file, own-file-provider-failure, interactive-ru-390, interactive-kk-390, interactive-ru-1440, interactive-kk-1440]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,6 +38,7 @@ jobs:
           case "$SCENARIO" in
             own-file-provider-failure) python tools/qa_owner_plan_server.py "$OWNER_QA_DIR" --failure > "$RUNNER_TEMP/app.log" 2>&1 & ;;
             own-file) python tools/qa_owner_plan_server.py "$OWNER_QA_DIR" > "$RUNNER_TEMP/app.log" 2>&1 & ;;
+            interactive-*) python tools/run_owner_journey.py --interactive-apartment --data-dir "$OWNER_QA_DIR" --port 8252 > "$RUNNER_TEMP/app.log" 2>&1 & ;;
             *) python tools/run_owner_journey.py --data-dir "$OWNER_QA_DIR" --port 8252 > "$RUNNER_TEMP/app.log" 2>&1 & ;;
           esac
           pid=$!
@@ -50,6 +51,7 @@ jobs:
           test "$ready" = 1
           case "$SCENARIO" in
             own-file*) node tools/qa_owner_own_plan.mjs ;;
+            interactive-*) LANG_WIDTH="${SCENARIO#interactive-}"; OWNER_QA_LANG="${LANG_WIDTH%-*}" OWNER_QA_WIDTH="${LANG_WIDTH#*-}" node tools/qa_owner_journey.mjs ;;
             *) OWNER_QA_LANG="${SCENARIO%-*}" OWNER_QA_WIDTH="${SCENARIO#*-}" node tools/qa_owner_journey.mjs ;;
           esac
       - uses: actions/upload-artifact@v4

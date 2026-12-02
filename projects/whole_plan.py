@@ -4,7 +4,7 @@ No AI call on recalculation, no wall-area inference, no assumed market prices.
 import hashlib
 import json
 from decimal import Decimal, ROUND_HALF_UP
-from math import ceil
+import re
 from django.db import transaction
 from calculators.definitions import CALCULATORS_BY_SLUG
 from calculators.services import calculate_materials
@@ -15,6 +15,24 @@ from .models import WholePlanEstimate
 from .plan_analysis import area, PARSER_VERSION
 
 FINISHES = ('tile', 'laminate', 'spc', 'parquet')
+FLOOR_PRIMARY = {'laminate': 'Ламинат', 'spc': 'SPC покрытие',
+                 'parquet': 'Паркет / инженерная доска', 'tile': 'Плитка комфорт'}
+
+
+def purchase_option(value, *, reserve):
+    value = str(value).strip().replace(',', '.')
+    if not value:
+        return None
+    if not re.fullmatch(r'\d{1,3}(?:\.\d{1,4})?', value, flags=re.ASCII):
+        raise ValueError('purchase_option')
+    number = Decimal(value)
+    if (reserve and not 0 <= number <= 35) or (not reserve and not Decimal('.01') <= number <= 100):
+        raise ValueError('purchase_option')
+    return format(number.normalize(), 'f')
+
+
+def exact_text(value):
+    return format(Decimal(value).normalize(), 'f')
 
 
 def decimal_text(value):
@@ -32,7 +50,8 @@ def initial_rooms(analysis):
     return rows
 
 
-def calculate_snapshot(rooms, analysis_id):
+def calculate_snapshot(rooms, analysis_id, purchase_options=None):
+    purchase_options = purchase_options or {}
     book = PriceBook.objects.filter(is_active=True, published_at__isnull=False).first()
     output, grouped, procurement = [], {}, []
     recipe_versions = {}
@@ -71,36 +90,55 @@ def calculate_snapshot(rooms, analysis_id):
             else:
                 requirements[key]['quantity'] = str(
                     Decimal(str(requirements[key]['quantity'])) + Decimal(str(material['quantity'])))
+        variant = 'comfort' if finish == 'tile' else ''
+        primary = (FLOOR_PRIMARY[finish], 'м²')
+        options = purchase_options.get(finish, {})
+        editable_reserve = finish != 'tile' and requirements.get(primary, {}).get('configured_rule') is None
+        reserve = Decimal(options.get('reserve_percent', '5')) if editable_reserve else None
+        reserve_area = total_area * reserve / 100 if reserve is not None else None
+        reserved_area = total_area + reserve_area if reserve_area is not None else None
+        if 'reserve_percent' in options and primary in requirements and editable_reserve:
+            requirements[primary]['quantity'] = exact_text(reserved_area)
         materials = list(requirements.values())
-        quote = quotation(slug, 'comfort' if finish == 'tile' else '', materials, book, include_packs=True)
-        priced = {(r['material_title'], r['unit_label']): r for r in quote['rows']} if quote else {}
+        overrides = {primary: Decimal(options['pack_coverage'])} if 'pack_coverage' in options else None
+        quote = quotation(slug, variant, materials, book, include_packs=True, pack_overrides=overrides)
+        priced = {(r['material_title'], r['unit_label']): r for r in (*quote['missing'], *quote['rows'])} if quote else {}
         group_rows = []
         for material in materials:
             if Decimal(str(material['quantity'])) <= 0:
                 continue
             price = priced.get((material['title'], material['unit']))
             item = {'title': material['title'], 'unit': material['unit'],
-                    'quantity': str(material['quantity']), 'unit_price': price['unit_price'] if price else None,
-                    'line_total': price['line_total'] if price else None, 'finish': finish,
+                    'quantity': str(material['quantity']), 'unit_price': price.get('unit_price') if price else None,
+                    'line_total': price.get('line_total') if price else None, 'finish': finish,
                     'material_key': material_key(material['title'], material['unit']),
                     'calculator_slug': slug, 'variant': 'comfort' if finish == 'tile' else '',
                     'specification': '60x60' if finish == 'tile' else finish}
             if price and price.get('price_basis') == 'pack':
                 item.update({key: price[key] for key in ('price_basis', 'pack_coverage', 'purchase_quantity', 'purchase_unit', 'purchase_covered_quantity', 'catalog_unit_price') if key in price})
-            # Explain only a row whose canonical quantity still follows the
-            # original direct-layout 5% rule. A published override can change it.
-            if (finish == 'laminate' and material['title'] == 'Ламинат'
-                    and item.get('purchase_unit') == 'pack'
-                    and item.get('unit_price') is not None and item.get('line_total') is not None
-                    and material.get('configured_rule') is None
-                    and Decimal(item['quantity']) == ceil(float(total_area) * 1.05)):
-                package_examples.append({
-                    'title': item['title'], 'area': str(total_area), 'reserve_percent': 5,
-                    'reserve_area': decimal_text(total_area * Decimal('.05')),
-                    'area_with_reserve': decimal_text(total_area * Decimal('1.05')),
-                    **{key: item[key] for key in ('quantity', 'pack_coverage', 'purchase_quantity',
-                                                  'purchase_covered_quantity', 'unit_price', 'line_total')},
-                })
+            if (material['title'], material['unit']) == primary:
+                item['purchase_settings'] = {
+                    'reserve_editable': editable_reserve,
+                    'reserve_percent': options.get('reserve_percent', ''),
+                    'effective_reserve_percent': exact_text(reserve) if reserve is not None else '',
+                    'pack_coverage': options.get('pack_coverage', ''),
+                    'effective_pack_coverage': item.get('pack_coverage', ''),
+                }
+                if item.get('purchase_unit') == 'pack':
+                    calc = {
+                        'title': item['title'], 'area': exact_text(total_area),
+                        'room_count': len(members),
+                        'reserve_percent': exact_text(reserve) if reserve is not None else None,
+                        'reserve_area': exact_text(reserve_area) if reserve_area is not None else None,
+                        'area_with_reserve': exact_text(reserved_area) if reserved_area is not None else None,
+                        **{key: item[key] for key in ('quantity', 'pack_coverage', 'purchase_quantity',
+                                                      'purchase_covered_quantity', 'unit_price', 'line_total')},
+                    }
+                    item['package_calculation'] = calc
+                    # Compatibility for existing acceptance artifacts and saved PDFs;
+                    # current UI explains each dynamic line in its actual purchase list.
+                    if finish == "laminate" and item["line_total"] is not None and reserved_area is not None:
+                        package_examples.append(calc)
             group_rows.append(item)
             procurement.append(item)
         # Room rows are transparent proportional allocations of the grouped kit.
@@ -108,7 +146,7 @@ def calculate_snapshot(rooms, analysis_id):
         for member in members:
             ratio = Decimal(member['area']) / total_area
             member['materials'] = [
-                {**{k: v for k, v in r.items() if k not in ('purchase_quantity', 'purchase_unit', 'pack_coverage', 'price_basis', 'catalog_unit_price', 'purchase_covered_quantity')},
+                {**{k: v for k, v in r.items() if k not in ('purchase_quantity', 'purchase_unit', 'pack_coverage', 'price_basis', 'catalog_unit_price', 'purchase_covered_quantity', 'package_calculation', 'purchase_settings')},
                  'unit_price': None if r.get('price_basis') == 'pack' else r['unit_price'],
                  'quantity': str((Decimal(r['quantity']) * ratio).quantize(Decimal('.0001'))),
                  'line_total': decimal_text(Decimal(r['line_total']) * ratio) if r['line_total'] is not None else None}
@@ -134,6 +172,7 @@ def calculate_snapshot(rooms, analysis_id):
     unknown = sum(not r['known'] for r in output)
     return {'version': PARSER_VERSION, 'analysis_id': analysis_id, 'rooms': output, 'procurement': procurement,
             **({'recipe_versions': recipe_versions} if recipe_versions else {}),
+            **({'purchase_options': purchase_options} if purchase_options else {}),
             **({'package_example': package_examples[0]} if package_examples else {}),
             'known_area': decimal_text(sum(Decimal(r['area']) for r in output if r['known'])),
             'unknown_rooms': unknown, 'calculated_rooms': len(output) - unknown,
@@ -150,13 +189,16 @@ class EstimateChanged(ValueError):
 
 
 @transaction.atomic
-def persist_estimate(upload, rooms, analysis_id, expected_id=None, *, initialize=False):
+def persist_estimate(upload, rooms, analysis_id, expected_id=None, *, initialize=False, purchase_options=None):
     lock_price_configuration()
     upload.refresh_from_db(fields=['ai_summary'])
     current = upload.ai_summary.get('whole_estimate_id')
     if (expected_id is not None and current != expected_id) or (initialize and current is not None):
         raise EstimateChanged('estimate_changed')
-    snapshot = calculate_snapshot(rooms, analysis_id)
+    if purchase_options is None and current:
+        previous = WholePlanEstimate.objects.filter(pk=current, upload=upload).values_list('snapshot', flat=True).first()
+        purchase_options = previous.get('purchase_options') if previous else None
+    snapshot = calculate_snapshot(rooms, analysis_id, purchase_options)
     fingerprint = hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     record, _ = WholePlanEstimate.objects.get_or_create(upload=upload, fingerprint=fingerprint, defaults={'snapshot': snapshot})
     summary = dict(upload.ai_summary or {})

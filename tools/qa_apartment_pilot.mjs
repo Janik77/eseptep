@@ -49,7 +49,7 @@ try {
     const whole=page.url();
     assert.equal(await page.locator('.whole-room').count(),5);
     assert.match(await page.locator('.whole-facts').innerText(),/5.*72\s*м²/);
-    await page.locator('#purchase summary').click();
+    await page.locator('#purchase > summary').click();
     const purchase=await page.locator('#purchase').innerText();
     assert.match(purchase,language==='ru'?/32\s*упак\./:/32\s*қапт\./);
     assert.match(purchase,/316\s800/);assert.match(purchase,/70,4\s*м²/);

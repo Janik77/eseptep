@@ -1,0 +1,12 @@
+{% load eseptep_i18n repairs_ui %}
+<div class="whole-quote-terms" data-offer-comparison>
+  <div class="whole-quote-columns">
+    <div><strong>{% if LANGUAGE_CODE == 'kk' %}Сұралды{% else %}Запрошено{% endif %}</strong>
+      <span>{% if comparison.requested_subtotal != None %}{{ comparison.requested_subtotal|money }} ₸ · {% if LANGUAGE_CODE == 'kk' %}смета{% else %}по смете{% endif %}{% if comparison.requested_partial %} ({% if LANGUAGE_CODE == 'kk' %}белгілі бағалар{% else %}известные цены{% endif %}){% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Баға көрсетілмеген{% else %}Без цены{% endif %}{% endif %}</span>
+      <span>{% if comparison.requested_date %}{{ comparison.requested_date }}{% elif LANGUAGE_CODE == 'kk' %}Жеткізу күні көрсетілмеген{% else %}Дата доставки не задана{% endif %}</span></div>
+    <div><strong>{% if LANGUAGE_CODE == 'kk' %}Дүкен растады{% else %}Подтверждено магазином{% endif %}</strong>
+      <span>{% if offer.snapshot.confirmed_subtotal != None %}{{ offer.snapshot.confirmed_subtotal|money }} ₸{% if offer.snapshot.unconfirmed %} · {% if LANGUAGE_CODE == 'kk' %}расталған бөлігі{% else %}подтверждённая часть{% endif %}{% endif %}{% elif LANGUAGE_CODE == 'kk' %}Расталған баға әзірге жоқ{% else %}Пока нет подтверждённых цен{% endif %}</span>
+      <span>{% if comparison.offered_date %}{{ comparison.offered_date }}{% elif LANGUAGE_CODE == 'kk' %}Жеткізу күні расталмаған{% else %}Дата доставки не подтверждена{% endif %}</span></div>
+  </div>
+  {% if comparison.date_changed %}<p class="whole-quote-change" data-delivery-changed>{% if LANGUAGE_CODE == 'kk' %}Жеткізу күні өзгерді{% else %}Дата доставки изменилась{% endif %}: {{ comparison.requested_date }} → {{ comparison.offered_date }}</p>{% elif comparison.offered_date and not comparison.requested_date %}<p>{% if LANGUAGE_CODE == 'kk' %}Жеткізу күнін дүкен ұсынды{% else %}Дату доставки предложил магазин{% endif %}.</p>{% endif %}
+</div>

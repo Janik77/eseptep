@@ -33,10 +33,16 @@ try{
    assert.equal(await page.locator('[data-whole-submit]').count(),0,'No analyze action in recognized result');
    if(language==='kk')assert.match(await page.locator('#room-0 summary').innerText(),/Қонақ бөлме/);
    await shot(page,`result-${language}-${width}`);
-   const select=page.locator('#finish-0');await select.focus();await page.waitForTimeout(300);
-   const y=await page.evaluate(()=>scrollY);const original=await select.inputValue();
+   const select=page.locator('#finish-0');
+   await select.evaluate(el=>{el.focus({preventScroll:true});el.scrollIntoView({block:'center',behavior:'instant'});});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   // Playwright can scroll a partially visible native select before it dispatches change.
+   // Measure the actual viewport at the foreground action, before the AJAX handler.
+   await select.evaluate(el=>el.addEventListener('change',()=>{window.qaScrollAtChange=scrollY;},{once:true}));
+   const original=await select.inputValue();
    const alternate=original==='tile'?'laminate':'tile';await change(page,alternate);
-   assert(Math.abs(await page.evaluate(()=>scrollY)-y)<=3,'Autosave must preserve scroll');
+   const scroll=await page.evaluate(()=>({before:window.qaScrollAtChange,after:scrollY}));
+   assert(Number.isFinite(scroll.before)&&Math.abs(scroll.after-scroll.before)<=3,'Autosave must preserve scroll: '+JSON.stringify(scroll));
    await page.waitForTimeout(700);await shot(page,`changed-${language}-${width}`);
    await change(page,original);
    // Deliberate local transport failure: server never receives this POST; old result must remain.
@@ -49,7 +55,7 @@ try{
    // Keyboard disclosure and aggregate list, native select remain keyboard-operable.
    await page.locator('#details-0 summary').focus();await page.keyboard.press('Enter');
    assert.equal(await page.locator('#details-0[open]').count(),1);
-   await page.locator('#purchase summary').click();assert.equal(await page.locator('#purchase .whole-materials li').count(),11);
+   await page.locator('#purchase > summary').click();assert.equal(await page.locator('#purchase .whole-materials li').count(),11);
    checks.push({width,language,rooms:5,area:72,subtotal:61200,unpriced:7,autosave:true,failedPostPreservesResult:true,realApiCalls:0});
   }
   const video=page.video();await context.close();await video.saveAs(`${output}/coverage-switch-${width}.webm`);

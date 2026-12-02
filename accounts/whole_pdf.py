@@ -25,6 +25,10 @@ def offer_pdf(request, offer):
                          'Анықтама: ESEPTEP бастапқы сметасының каталог нұсқасы: ') + catalog_version))
         rows.append(p(tr('Цены предложения указаны магазином отдельно.',
                          'Ұсыныс бағаларын дүкен бөлек көрсеткен.')))
+    if r.get('delivery_date'):
+        rows.append(p(tr('Запрошенная дата доставки: ', 'Сұралған жеткізу күні: ') + r['delivery_date']))
+    if s.get('delivery_date'):
+        rows.append(p(tr('Предложенная дата доставки: ', 'Ұсынылған жеткізу күні: ') + s['delivery_date']))
     statuses={'available':tr('В наличии','Бар'),'unknown':tr('Наличие не подтверждено','Бар-жоғы расталмаған'),'unavailable':tr('Нет в наличии','Жоқ')}
     for line in s['lines']:
         price=line['unit_price'] if line['unit_price'] is not None else tr('уточнить','нақтылау')

@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = '127.0.0.1'
 DEFAULT_PORT = 8252
 DEFAULT_DATA = ROOT / 'meeting-demo-data' / 'owner-journey'
+INTERACTIVE_DATA = ROOT / 'meeting-demo-data' / 'interactive-apartment'
 
 
 def configure(data):
@@ -32,20 +33,23 @@ def configure(data):
     return paths
 
 
-def seed(base, fresh):
+def seed(base, fresh, *, interactive=False):
     from datetime import date
     from django.contrib.auth.models import User
     from django.core.management import call_command
     from django.db import transaction
     from django.utils import timezone
     from accounts.models import UserProfile, ClientProject
-    from calculators.models import PriceBook
+    from calculators.models import MaterialPrice, PriceBook
+    from calculators.material_keys import material_key
     from calculators.price_import import import_floor_prices
     from calculators.pricing import lock_price_configuration
     from core.management.commands.seed_meeting_demo import DEMO_PASSWORD, USERNAMES
     from repairs.models import PilotCity, Repair
     clients = (('demo-client@example.test', 'Учебная квартира A · 72 м²'),
                ('demo-client-b@example.test', 'Учебная квартира B · 72 м²'))
+    if interactive:
+        clients = tuple((email, name.replace('72', '40')) for email, name in clients)
     with transaction.atomic():
         if fresh:
             call_command('seed_meeting_demo', confirm_isolated=True, verbosity=0)
@@ -63,7 +67,7 @@ def seed(base, fresh):
             profile, _ = UserProfile.objects.get_or_create(user=user, defaults={'role':'client','city':'Шымкент'})
             if profile.role != 'client':
                 raise SystemExit('Synthetic review account has an unexpected role.')
-            project, _ = ClientProject.objects.get_or_create(user=user,title=title,defaults={'city':'Шымкент','area_m2':72,'rooms':5})
+            project, _ = ClientProject.objects.get_or_create(user=user,title=title,defaults={'city':'Шымкент','area_m2':40 if interactive else 72,'rooms':2 if interactive else 5})
             Repair.objects.get_or_create(project=project, defaults={'city':city,'enabled':True})
         if fresh:
             lock_price_configuration()
@@ -71,6 +75,12 @@ def seed(base, fresh):
             book, _ = import_floor_prices(csv.encode(),store='Учебный прайс ESEPTEP',
                 version='meeting-demo-guided-v1',source='Учебный прайс. Не предложение магазина.',
                 date_text=date(2026,11,20).isoformat(),write=True)
+            if interactive:
+                spc = MaterialPrice(book=book, calculator_slug='laminat-spc-parket', variant_key='',
+                    material_key=material_key('SPC покрытие', 'м²'), unit='м²',
+                    price_basis='canonical', pack_coverage='2.2', price='6600.00')
+                spc.full_clean()
+                spc.save()
             PriceBook.objects.filter(is_active=True).update(is_active=False)
             book.is_active=True
             book.published_at=timezone.now()
@@ -83,7 +93,8 @@ def seed(base, fresh):
 def main():
     cli = argparse.ArgumentParser()
     cli.add_argument('--port', type=int, default=DEFAULT_PORT)
-    cli.add_argument('--data-dir', type=Path, default=DEFAULT_DATA)
+    cli.add_argument('--data-dir', type=Path)
+    cli.add_argument('--interactive-apartment', action='store_true')
     cli.add_argument('--prepare-only', action='store_true')
     args = cli.parse_args()
     if not 1024 <= args.port <= 65535:
@@ -94,14 +105,21 @@ def main():
                 raise SystemExit(f'Port {args.port} is already in use; no process was stopped.')
     os.chdir(ROOT)
     sys.path.insert(0,str(ROOT))
-    paths = configure(args.data_dir.absolute())
+    data = args.data_dir or (INTERACTIVE_DATA if args.interactive_apartment else DEFAULT_DATA)
+    sentinel = data / 'scenario.json'
+    if not data.is_symlink() and not sentinel.is_symlink() and sentinel.is_file():
+        previous = json.loads(sentinel.read_text(encoding='utf-8'))
+        if bool(previous.get('interactive_apartment')) != args.interactive_apartment:
+            raise SystemExit('This demo directory belongs to a different fixture. Choose a fresh --data-dir.')
+    paths = configure(data.absolute())
     fresh = not paths['guided.sqlite3'].exists()
     import django
     django.setup()
     from django.core.management import call_command
     call_command('migrate',interactive=False,verbosity=0)
     base = f'http://{HOST}:{args.port}'
-    scenario = seed(base, fresh)
+    scenario = seed(base, fresh, interactive=args.interactive_apartment)
+    scenario['interactive_apartment'] = args.interactive_apartment
     paths['scenario.json'].write_text(json.dumps(scenario, ensure_ascii=False), encoding='utf-8')
     print(f'Учебный маршрут ESEPTEP, без OpenAI: {base}/', flush=True)
     print(f'Локальные учебные аккаунты: {paths["scenario.json"]}', flush=True)
