@@ -1,3 +1,5 @@
+/* The estimate swap restores its own viewport position; do not apply a second browser anchor adjustment. */
+#whole-result { overflow-anchor:none; }
 .floor-trial {
     display: grid; grid-template-columns: auto minmax(0,1fr); align-items:center; gap:18px;
     padding:16px; margin:0 0 14px; border:1px solid #c8dcf4; border-radius:14px; background:#f4f8ff;

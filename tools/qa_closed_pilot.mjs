@@ -33,7 +33,9 @@ try{
    assert.equal(await page.locator('[data-whole-submit]').count(),0,'No analyze action in recognized result');
    if(language==='kk')assert.match(await page.locator('#room-0 summary').innerText(),/Қонақ бөлме/);
    await shot(page,`result-${language}-${width}`);
-   const select=page.locator('#finish-0');await select.focus();await page.waitForTimeout(300);
+   const select=page.locator('#finish-0');
+   await select.evaluate(el=>{el.focus({preventScroll:true});el.scrollIntoView({block:'center',behavior:'instant'});});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    // Playwright can scroll a partially visible native select before it dispatches change.
    // Measure the actual viewport at the foreground action, before the AJAX handler.
    await select.evaluate(el=>el.addEventListener('change',()=>{window.qaScrollAtChange=scrollY;},{once:true}));
