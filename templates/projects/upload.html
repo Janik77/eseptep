@@ -5,38 +5,71 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}">{% endblock %}
 {% block content %}
 <section class="page-hero page-hero--compact project-upload-hero">
-    <span class="hero__badge">{% translate 'Загрузить проект' %}</span>
-    <h1>{% translate 'Загрузите план квартиры' %}</h1>
-    <p>{% if LANGUAGE_CODE == 'kk' %}Жоспарды жүктеңіз: бөлмелерді танып, еден материалдарының алдын ала есебін дайындаймыз.{% else %}Загрузите план: распознаем комнаты и подготовим предварительный расчёт материалов для пола.{% endif %}</p>
+    <h1>{% if LANGUAGE_CODE == 'kk' %}Жоспар бойынша есептеу{% else %}Рассчитать по плану{% endif %}</h1>
+    <p>{% if LANGUAGE_CODE == 'kk' %}Бөлмелер мен еден жабындарын таңдап, сатып алу тізімін алыңыз.{% else %}Уточните комнаты и покрытия, чтобы получить список материалов для пола.{% endif %}</p>
 </section>
 
-<div class="result-actions"><a class="btn btn--primary" href="#own-plan">{% translate 'Загрузить свой план' %}</a>{% if demo_mode or hosted %}<a class="btn btn--secondary" href="#typical-plans">{% translate 'Выбрать типовую планировку' %}</a>{% endif %}</div>
+<div class="result-actions">
+    <a class="btn btn--primary" href="#own-plan">{% translate 'Загрузить свой план' %}</a>
+    <a class="btn btn--secondary" href="#typical-plans" data-open-typical>{% if LANGUAGE_CODE == 'kk' %}Дайын жоспарды таңдау{% else %}Выбрать готовый план{% endif %}</a>
+</div>
+<details id="typical-plans" class="typical-plans">
+    <summary>{% translate 'Выбрать типовую планировку' %}</summary>
+    <p>{% if LANGUAGE_CODE == 'kk' %}Дайын оқу есебі ашылады. Файл жүктеу және ЖИ сұрауы қажет емес.{% else %}Откроется готовый учебный расчёт. Загружать файл и запускать ИИ не нужно.{% endif %}</p>
+    <div class="typical-grid">
+        {% for plan in typical_plans %}
+        <article class="typical-card">
+            <a href="{% static plan.preview %}" target="_blank" rel="noopener" aria-label="{% translate 'Увеличить чертёж' %}: {{ plan.title|system_text }}">
+                <img src="{% static plan.preview %}" alt="{{ plan.title|system_text }}" loading="lazy" width="1400" height="1400">
+            </a>
+            <h3>{{ plan.title|system_text }}</h3>
+            <p>{{ plan.rooms }} {% translate 'комн.' %} · {{ plan.area }} {% translate 'м²' %}</p>
+            <form method="post" action="{% url 'projects:upload' %}">
+                {% csrf_token %}
+                <input type="hidden" name="sample" value="{{ plan.key }}">
+                <button class="btn btn--secondary" type="submit">{% translate 'Открыть план' %}</button>
+            </form>
+        </article>
+        {% endfor %}
+    </div>
+</details>
+
 <section class="project-upload-layout" aria-label="{% translate 'Загрузка проекта' %}">
     <form id="own-plan" data-whole-submit class="calc-form project-upload-form" method="post" enctype="multipart/form-data">
         {% csrf_token %}
-        <input type="hidden" name="action" value="{% if hosted and not analysis_available %}save_plan{% else %}upload_calculate{% endif %}">
+        <input type="hidden" name="action" value="{% if plan_ai_state == 'unavailable' %}save_plan{% else %}upload_calculate{% endif %}">
+        <p class="whole-disclosure">
+            {% if plan_ai_state == 'live' %}
+                {% if LANGUAGE_CODE == 'kk' %}<strong>ЖИ талдауы қолжетімді.</strong> Түймені басқанда, жоспар талдау үшін OpenAI-ға жіберіледі. Жеке деректері жоқ файлды ғана жүктеңіз.{% else %}<strong>ИИ сейчас доступен.</strong> По нажатию кнопки файл будет отправлен в OpenAI. Загружайте только обезличенный план.{% endif %}
+            {% elif plan_ai_state == 'demo' %}
+                {% if LANGUAGE_CODE == 'kk' %}<strong>Оқу режимі.</strong> ЖИ орнына дайын жауап қолданылады. OpenAI-ға сұрау жіберілмейді.{% else %}<strong>Учебный режим.</strong> Вместо ИИ используется готовый ответ. Запроса в OpenAI не будет.{% endif %}
+            {% else %}
+                {% if LANGUAGE_CODE == 'kk' %}<strong>ЖИ талдауы қазір қолжетімсіз.</strong> Файл сақталады, бөлмелер мен аудандарды қолмен енгізуге болады.{% else %}<strong>ИИ сейчас недоступен.</strong> Файл сохранится, а комнаты и площади можно добавить вручную.{% endif %}
+            {% endif %}
+        </p>
         {{ upload_form.as_p }}
         <p id="plan-file-selection-error" class="form-error" aria-live="polite" hidden></p>
         <p>{% if LANGUAGE_CODE == 'kk' %}Қабат жоспарын немесе сызбаның анық фотосын таңдаңыз. Бөлме фотосы мен қасбет жарамайды. ЖИ талдауы: PDF — 12 бетке дейін, JPG, PNG немесе WEBP; 5 МБ дейін, суреттер 20 Мп дейін. DWG қолдау көрсетілмейді.{% else %}Выберите план этажа или чёткое фото чертежа. Фото комнаты и фасады не подходят. Для ИИ-анализа: PDF до 12 страниц, JPG, PNG или WEBP; до 5 МБ, изображения до 20 Мп. DWG пока не поддерживается.{% endif %}</p>
-        <p class="whole-disclosure">{% if not analysis_available %}{% if LANGUAGE_CODE == 'kk' %}Бұл сынақта файл жіберілмейді. Дайын оқу есебін ашыңыз немесе деректерді қолмен енгізіңіз.{% else %}В этом режиме файл не отправляется в ИИ. Можно открыть готовый пример или ввести данные вручную.{% endif %}{% elif LANGUAGE_CODE == 'kk' %}Батырманы басқанда файл талдау үшін OpenAI-ға жіберіледі. Тек жеке деректері жоқ жоспарды жүктеңіз. Нәтиже алдын ала есеп болып табылады.{% else %}Нажимая кнопку, вы отправляете файл в OpenAI для анализа. Загружайте только обезличенный план. Результат будет предварительным.{% endif %}</p><button class="btn btn--primary" type="submit">{% if hosted and not analysis_available %}{% if LANGUAGE_CODE == 'kk' %}Жоспарды сақтау{% else %}Сохранить план{% endif %}{% elif LANGUAGE_CODE == 'kk' %}Жүктеу және есептеу{% else %}Загрузить и рассчитать{% endif %}</button><p class="whole-progress" role="status" hidden>{% if LANGUAGE_CODE == 'kk' %}Жоспарды оқып, есеп дайындап жатырмыз. Қайта басудың қажеті жоқ.{% else %}Читаем план и готовим расчёт. Повторно нажимать не нужно.{% endif %}</p>
+        <button class="btn btn--primary" type="submit">
+            {% if plan_ai_state == 'unavailable' %}
+                {% if LANGUAGE_CODE == 'kk' %}Жоспарды сақтап, аудандарды енгізу{% else %}Сохранить план и ввести площади{% endif %}
+            {% elif LANGUAGE_CODE == 'kk' %}Жүктеу және есептеу{% else %}Загрузить и рассчитать{% endif %}
+        </button>
+        <p class="whole-progress" role="status" hidden>{% if LANGUAGE_CODE == 'kk' %}Жоспарды өңдеп жатырмыз. Қайта басудың қажеті жоқ.{% else %}Обрабатываем план. Повторно нажимать не нужно.{% endif %}</p>
     </form>
 
     <aside class="project-demo-note">
         <h2>{% translate 'Вы контролируете исходные данные' %}</h2>
-        <p>{% if LANGUAGE_CODE == 'kk' %}Алдымен оқылған деректер бойынша есеп аласыз. Жетіспейтін аудан мен еден түрін кейін нақтылауға болады. Қабырғалар мен жұмыс құны бұл есепке кірмейді.{% else %}Сначала вы получите расчёт по прочитанным данным. Недостающую площадь и покрытие можно уточнить после. Стены и стоимость работ в этот расчёт не входят.{% endif %}</p>
+        <p>{% if LANGUAGE_CODE == 'kk' %}Есептемес бұрын бөлмелерді, аудандарды және еден жабындарын өзгерте аласыз. Қабырғалар мен жұмыс құны бұл есепке кірмейді.{% else %}Перед расчётом можно исправить комнаты и площади и выбрать покрытие. Стены и стоимость работ в этот расчёт не входят.{% endif %}</p>
         {% if show_auth_save_cta %}
             <div class="auth-soft-cta auth-soft-cta--compact">
-                <p>{% if LANGUAGE_CODE == 'kk' %}Аккаунтсыз бастауға болады. Нәтижеде «Сақтау» түймесін бассаңыз, есеп кіргеннен кейін кабинетте қалады.{% else %}Можно начать без аккаунта. Нажмите «Сохранить» в результате, и после входа расчёт останется в кабинете.{% endif %}</p>
-                <div class="result-actions">
-                    <a class="btn btn--primary" href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">{% translate 'Войти' %}</a>
-                    <a class="btn btn--secondary" href="{% url 'accounts:register' %}">{% translate 'Регистрация' %}</a>
-                </div>
+                <p>{% if LANGUAGE_CODE == 'kk' %}Аккаунтсыз бастауға болады. Нәтижеде «Сақтау» түймесін бассаңыз, есеп кіргеннен кейін кабинетте қалады.{% else %}Можно начать без аккаунта. Нажмите «Сохранить» в расчёте. После входа сохранённая смета будет в «Моих проектах».{% endif %}</p>
             </div>
         {% endif %}
     </aside>
 </section>
 
-{% if demo_mode or hosted %}<details id="typical-plans" class="typical-plans"><summary>{% translate 'Выбрать типовую планировку' %}</summary><p>{% if hosted %}{% if LANGUAGE_CODE == 'kk' %}Жоспарды таңдаңыз.{% else %}Выберите план квартиры.{% endif %}{% elif LANGUAGE_CODE == 'kk' %}Дайын оқу есебі ашылады. Файл жүктеу және ЖИ сұрауы қажет емес.{% else %}Откроется готовый учебный расчёт. Загружать файл и запускать ИИ не нужно.{% endif %}</p><div class="typical-grid">{% for plan in typical_plans %}<article class="typical-card"><a href="{% static plan.preview %}" target="_blank" rel="noopener" aria-label="{% translate 'Увеличить чертёж' %}"><img src="{% static plan.preview %}" alt="{{ plan.title|system_text }}" loading="lazy" width="1400" height="1400"></a><h3>{{ plan.title|system_text }}</h3><p>{{ plan.rooms }} {% translate 'комн.' %} · {{ plan.area }} {% translate 'м²' %}</p><form method="post" action="{% if hosted %}{% url 'projects:upload' %}{% else %}{% url 'projects:choose_sample' %}{% endif %}">{% csrf_token %}<input type="hidden" name="sample" value="{{ plan.key }}">{% if hosted %}<input type="hidden" name="action" value="save_plan">{% endif %}<button class="btn btn--secondary" type="submit">{% translate 'Открыть план' %}</button></form></article>{% endfor %}</div></details>{% endif %}
+
 
 {% if upload %}
 <section class="project-analysis-card" aria-label="{% translate 'Загруженный проект' %}">
@@ -68,4 +101,4 @@
 {% endif %}
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'js/whole-plan.js' %}" defer></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/whole-plan.js' %}" defer></script><script src="{% static 'js/plan-chooser.js' %}" defer></script>{% endblock %}

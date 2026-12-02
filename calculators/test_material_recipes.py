@@ -36,8 +36,8 @@ class RecipeWorkflowTests(TestCase):
         self.admin.force_login(self.editor)
         self.client.force_login(self.client_user)
 
-    def _result(self, area='250'):
-        response = self.client.post(self.calc_url, {'area':area,'thickness':'2'})
+    def _result(self, area='250', thickness='2'):
+        response = self.client.post(self.calc_url, {'area':area,'thickness':thickness})
         self.assertEqual(response.status_code,200)
         return response.context['result'], response.context['submission_token']
 
@@ -109,6 +109,23 @@ class RecipeWorkflowTests(TestCase):
         staff = User.objects.create_user('unrelated-staff',is_staff=True)
         self.admin.force_login(staff)
         self.assertEqual(self.admin.get(self.admin_url).status_code,403)
+
+    def test_selected_primer_coverage_is_independent_of_screed_depth(self):
+        baseline = self._result()[0]
+        self.assertEqual((self._row(baseline)['quantity'], self._row(baseline)['total']), (125, 50000))
+        # One modeled coat at 0.2 kg/m², 10 kg per pack, zero reserve.
+        # This is a mathematical fixture, not a default purchase recommendation.
+        self.assertEqual(self._draft(rate='50', price='400').status_code, 302)
+        self.assertEqual(self._publish(self._preview()).status_code, 302)
+        for area, count in [('249', 5), ('250', 5), ('251', 6)]:
+            for thickness in ('2', '4'):
+                result = self._result(area, thickness)[0]
+                self.assertEqual(self._row(result)['quantity'], count)
+                self.assertEqual(self._row(result)['total'], count * 400)
+        first = self._result('250', '2')[0]
+        deeper = self._result('250', '4')[0]
+        self.assertGreater(self._row(deeper, 'Наливной пол 25 кг')['quantity'],
+                           self._row(first, 'Наливной пол 25 кг')['quantity'])
 
     def test_validation_and_stale_preview(self):
         result = self._draft(rate='0')

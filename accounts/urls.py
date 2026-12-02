@@ -47,6 +47,7 @@ urlpatterns += [
     path('whole/guest-save/<int:estimate_id>/',whole_guest.guest_save,name='whole_guest_save'),
     path('whole/<int:pk>/',whole_views.whole_saved,name='whole_saved'),
     path('whole/<int:pk>/request/',whole_views.whole_preview,name='whole_preview'),
+    path('whole/<int:pk>/demo-answer/',whole_views.guided_demo_offer,name='guided_demo_offer'),
     path('whole/<int:pk>/pdf/',whole_views.saved_whole_pdf,name='saved_whole_pdf'),
     path('whole-requests/<int:pk>/',whole_views.whole_request,name='whole_request'),
     path('whole-requests/<int:pk>/pdf/',whole_views.whole_offer_pdf,name='whole_offer_pdf'),

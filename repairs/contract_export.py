@@ -11,6 +11,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate
 
+from core.templatetags.eseptep_i18n import money
+
 from .contract_copy import CLAUSES, clause_label, kind_label, missing, status, word
 
 
@@ -42,6 +44,8 @@ def report(contract, rev):
     """Shared screen / DOCX / PDF representation; always flags proposed facts."""
     lang, snap, details = contract.language, contract.confirmed_snapshot, rev.details
     q = missing(lang)
+    def unit(value):
+        return word(lang, 'упак.', 'қапт.') if value in ('pack', 'упак.', 'қапт.') else value
     rows = [('title', kind_label(lang, contract.agreement.kind)),
             ('body', f'{status(lang)} · ESEPTEP.KZ · {word(lang, "Редакция", "Нұсқа")} {rev.revision}'),
             ('body', word(lang, 'Демонстрационный документ. Не подписан.', 'Сынақ құжаты. Қол қойылмаған.'))]
@@ -55,11 +59,11 @@ def report(contract, rev):
         suffix = ''
         if key == 'total':
             if value:
-                value = f'{value} ₸'
+                value = f'{money(value)} ₸'
             if key in details and details[key] != snap.get(key):
                 suffix = ' · ' + word(lang,'предложено вручную, не согласовано','қолмен ұсынылған, келісілмеген')
                 if snap.get(key):
-                    suffix += f' ({word(lang, "согласовано", "келісілген")}: {snap[key]} ₸)'
+                    suffix += f' ({word(lang, "согласовано", "келісілген")}: {money(snap[key])} ₸)'
         if not value and concise:
             missing_fields.append(labels[key].lower())
         else:
@@ -67,7 +71,7 @@ def report(contract, rev):
     if concise and contract.agreement.kind == 'materials':
         delivery_cost = details.get('delivery_cost')
         if delivery_cost:
-            rows.append(('body', f'{labels["delivery_cost"]}: {delivery_cost} ₸ · ' +
+            rows.append(('body', f'{labels["delivery_cost"]}: {money(delivery_cost)} ₸ · ' +
                          word(lang, 'предложено, не согласовано', 'ұсынылған, келісілмеген')))
         else:
             missing_fields.append(labels['delivery_cost'].lower())
@@ -81,14 +85,14 @@ def report(contract, rev):
         for line in snap['lines']:
             key = line['id']
             proposed = details.get('quantities', {}).get(key)
-            remainder = (f' · {word(lang, "предложено", "ұсынылған")}: {proposed} {line["unit"]}' if proposed else '')
-            rows.append(('body', f'{line["name"]} · {line["quantity"]} {line["unit"]} × {line["unit_price"]} ₸{remainder}'))
+            remainder = (f' · {word(lang, "предложено", "ұсынылған")}: {proposed} {unit(line["unit"])}' if proposed else '')
+            rows.append(('body', f'{line["name"]} · {line["quantity"]} {unit(line["unit"])} × {money(line["unit_price"])} ₸{remainder}'))
     if snap['deliveries']:
         rows.append(('heading', word(lang, 'Назначенные окна доставки', 'Белгіленген жеткізу уақыты')))
         if snap['delivery_address']:
             rows.append(('body', snap['delivery_address']))
         for delivery in snap['deliveries']:
-            qty = '; '.join(f'{line["name"]}: {delivery["quantities"][line["id"]]} {line["unit"]}'
+            qty = '; '.join(f'{line["name"]}: {delivery["quantities"][line["id"]]} {unit(line["unit"])}'
                             for line in snap['lines'] if line['id'] in delivery['quantities'])
             rows.append(('body', f'{delivery["start"]} — {delivery["end"]}' + (f' · {qty}' if qty else '')))
     if details.get('_source_basis') and rev.source_id:

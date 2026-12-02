@@ -68,14 +68,21 @@ def owned_saved(request, pk):
 @require_GET
 def whole_saved(request, pk):
     saved = owned_saved(request,pk)
+    from .whole_journey import project_stage
     requests = saved.requests.filter(client=request.user).select_related('target_supplier','whole_offer').order_by('-pk')
-    latest_answer = requests.filter(whole_offer__supplier_id=F('target_supplier_id')).first()
-    answer_lines = latest_answer.whole_offer.snapshot.get('lines',[]) if latest_answer else []
-    available = [row for row in answer_lines if row.get('availability') == 'available']
-    unavailable = [row for row in answer_lines if row.get('availability') == 'unavailable']
-    return render(request,'accounts/whole_saved.html',{'saved':saved,'supplier':_meeting_supplier(),
-        'requests':requests, 'latest_answer':latest_answer, 'available':available, 'unavailable':unavailable, 'priced_positions':sum(
-            row.get('line_total') is not None for row in saved.snapshot.get('procurement',[]))})
+    active_request = requests.first()
+    return render(request,'accounts/whole_saved.html',{'saved':saved,
+        'requests':requests, 'stage':project_stage(request.user, saved, active_request),
+        'priced_positions':sum(row.get('line_total') is not None for row in saved.snapshot.get('procurement', []))})
+
+
+@role_required(UserProfile.Role.CLIENT)
+@require_POST
+def guided_demo_offer(request, pk):
+    from .whole_journey import prepare_demo_answer
+    saved = owned_saved(request, pk)
+    req = prepare_demo_answer(request.user, saved)
+    return redirect('accounts:whole_request', pk=req.pk)
 
 
 @role_required(UserProfile.Role.CLIENT)
@@ -88,10 +95,8 @@ def whole_preview(request, pk):
     snapshot = {'schema':'whole-offer-v1','demo':True,'saved_id':saved.pk,'project_title':saved.project.title,
         'city':saved.project.city,'supplier_name':supplier.company_name}
     # Suppliers receive only reviewed procurement rows, not drawing or room evidence.
-    fields = ('title','unit','quantity','unit_price','line_total','material_key','calculator_slug','variant','specification',
-        'purchase_quantity','purchase_unit','purchase_covered_quantity','pack_coverage','price_basis','catalog_unit_price')
-    all_lines = [{**{key:deepcopy(row[key]) for key in fields if key in row},'line_id':str(i)}
-                 for i,row in enumerate(saved.snapshot['procurement'])]
+    from .whole_journey import quote_rows
+    all_lines = quote_rows(saved)
     if not all_lines:
         return HttpResponseBadRequest(tr('Сначала уточните площади комнат.', 'Алдымен бөлмелердің ауданын нақтылаңыз.'))
     if request.method == 'GET':
@@ -187,11 +192,18 @@ def offer_snapshot(post, snapshot):
 @login_required
 @require_http_methods(['GET','POST'])
 def whole_request(request, pk):
+    from .whole_journey import accept_context, acceptance, material_contract_state, project_stage
     req, recipient=accessible_request(request,pk)
     error=''
-    if request.method=='POST':
-        if not recipient:
+    if request.method=='POST' and not recipient:
+        if request.POST.get('action') != 'accept_materials':
             return HttpResponseForbidden()
+        try:
+            return redirect(acceptance(request.user, req, request.POST))
+        except (ValueError, signing.BadSignature, KeyError, TypeError):
+            error = tr('Предложение изменилось или уже принято. Проверьте текущее состояние.',
+                       'Ұсыныс өзгерді немесе қабылданған. Ағымдағы күйін тексеріңіз.')
+    elif request.method=='POST':
         try:
             token=signing.loads(request.POST.get('token',''),salt='whole-response-v1',max_age=3600)
             if token != {'request':req.pk,'supplier':req.target_supplier_id,'digest':digest(req.request_snapshot)}:
@@ -219,7 +231,11 @@ def whole_request(request, pk):
                     'entered_availability': request.POST.get('availability_'+row['line_id'],'unknown') if error else 'unknown'}
                    for row in req.request_snapshot['lines']]
     return render(request,'accounts/whole_request.html',{'service_request':req,'snapshot':req.request_snapshot,
-        'offer':offer,'is_recipient':recipient,'error':error,'quote_lines':quote_lines, 'entered_message':request.POST.get('message','')[:2000] if error else '',
+        'offer':offer,'is_recipient':recipient,'error':error,'quote_lines':quote_lines,
+        'offer_accept':accept_context(request.user, req) if offer and not recipient else None,
+        'contract_state':material_contract_state(request.user, req) if not recipient else None,
+        'stage':project_stage(request.user, req.whole_estimate, req) if not recipient else None,
+        'entered_message':request.POST.get('message','')[:2000] if error else '',
         'token':signing.dumps({'request':req.pk,'supplier':req.target_supplier_id,'digest':digest(req.request_snapshot)},salt='whole-response-v1')})
 
 

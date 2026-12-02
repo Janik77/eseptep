@@ -120,7 +120,7 @@ class DemoContractTests(TestCase):
         pdf=PdfReader(io.BytesIO(self.owner.get(self.path('contract_download',4,'pdf')).content))
         pdf_text=' '.join(' '.join(p.extract_text().split()) for p in pdf.pages)
         for output in (doc,pdf_text):
-            for needle in ('12000.00 ₸','2026-11-30','10.12.2026','Покупатель оплачивает перевозчика отдельно','05.12.2026','7.2'):
+            for needle in ('12 000 ₸','2026-11-30','10.12.2026','Покупатель оплачивает перевозчика отдельно','05.12.2026','7.2'):
                 self.assertIn(needle,output)
         self.assertEqual(self.owner.get(self.path('contract_original',src.pk)).content,FIXTURE.read_bytes())
         self.assertEqual(self.owner.get(self.path('contract_original',src.pk))['Cache-Control'],'private, no-store')
@@ -235,7 +235,7 @@ class DemoContractTests(TestCase):
         self.assertEqual(d1.template_version_id,d2.template_version_id)
         self.assertEqual(d1.template_version.revision,1)
         self.assertContains(self.owner.get(self.path()), 'стоимость доставки.')
-        self.assertContains(self.owner.get(self.path()), '12 упак. × 1000.00 ₸')
+        self.assertContains(self.owner.get(self.path()), '12 упак. × 1 000 ₸')
         changed = 'Две партии по 6 упаковок: 05.12.2026 и 08.12.2026.'
         self.assertEqual(self.action('manual',revision=1,date='2026-11-30',clause_delivery=changed).status_code,302)
         compare = self.owner.get(self.path()+'?version=2&compare=1')

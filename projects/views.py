@@ -52,8 +52,13 @@ def project_download(request, pk):
 
 
 def project_upload(request):
-    from .demo_samples import typical_plans
+    from .demo_samples import open_sample, typical_plans
+    from .plan_access import plan_ai_state
     hosted = getattr(settings, 'ESEPTEP_CLOSED_PILOT', False)
+    ai_state = plan_ai_state(request.user)
+    # Only gallery keys may be opened through this route. It never runs the provider.
+    if request.method == 'POST' and 'sample' in request.POST:
+        return open_sample(request, request.POST['sample'], only_catalog=True)
     plans = typical_plans()
     upload = None
     estimate = None
@@ -97,18 +102,8 @@ def project_upload(request):
                     estimate = {**upload.estimate_snapshot, 'repair_level': upload.get_repair_level_display()}
                     messages.success(request, _('Предварительный расчёт готов.'))
     elif request.method == 'POST':
-        files = request.FILES
-        if hosted and request.POST.get('sample'):
-            from django.core.files.uploadedfile import SimpleUploadedFile
-            from django.utils.datastructures import MultiValueDict
-            from .demo_samples import SAMPLES
-            key = request.POST['sample']
-            if key not in {plan['key'] for plan in plans}:
-                raise Http404
-            name = SAMPLES[key]
-            raw = (settings.BASE_DIR / 'tests' / 'fixtures' / 'plans' / name).read_bytes()
-            files = MultiValueDict({'file': [SimpleUploadedFile(name, raw, 'application/pdf')]})
-        upload_form = ProjectUploadForm(request.POST, files, for_analysis=request.POST.get('action') == 'upload_calculate')
+        action = request.POST.get('action')
+        upload_form = ProjectUploadForm(request.POST, request.FILES, for_analysis=action in ('upload_calculate', 'save_plan'))
         if upload_form.is_valid():
             if not request.user.is_authenticated and not request.session.session_key:
                 request.session.create()
@@ -118,7 +113,7 @@ def project_upload(request):
                 source_sha256=upload_form.source_sha256,
                 file=upload_form.cleaned_data['file'], comment=upload_form.cleaned_data['comment'],
                 ai_status=AI_ANALYSIS_MODE, ai_summary=DEMO_AI_SUMMARY)
-            if hosted and (request.POST.get('action') == 'save_plan' or not settings.PLAN_AI_ENABLED):
+            if action == 'save_plan' or (hosted and ai_state == 'unavailable'):
                 return redirect('projects:whole_plan', pk=upload.pk)
             if request.POST.get('action') == 'upload_calculate':
                 from .plan_analysis import analyze, PlanError
@@ -137,8 +132,8 @@ def project_upload(request):
                 return redirect('projects:whole_plan', pk=upload.pk)
             messages.success(request, _('Файл сохранён. Теперь откройте план и подтвердите площадь.'))
     return render(request, 'projects/upload.html', {
-        'typical_plans': plans, 'hosted': hosted,
-        'analysis_available': bool(settings.PLAN_AI_ENABLED and getattr(settings, 'OPENAI_API_KEY', '')),
+        'typical_plans': plans,
+        'plan_ai_state': ai_state,
         'rate_config': rate_config,
         'upload': upload, 'estimate': estimate, 'upload_form': upload_form, 'estimate_form': estimate_form,
         'ai_summary': upload.ai_summary if upload else None, 'ai_analysis_mode': AI_ANALYSIS_MODE,

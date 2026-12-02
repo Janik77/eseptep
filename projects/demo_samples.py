@@ -24,8 +24,14 @@ def typical_plans():
 
 @require_POST
 def choose_sample(request):
-    key=request.POST.get('sample')
-    if not settings.ESEPTEP_DEMO_MODE or key not in SAMPLES:
+    if not settings.ESEPTEP_DEMO_MODE:
+        raise Http404
+    return open_sample(request, request.POST.get('sample'))
+
+
+def open_sample(request, key, *, only_catalog=False):
+    sample = next((item for item in _catalog() if item['key'] == key), None)
+    if key not in SAMPLES or (only_catalog and sample is None):
         raise Http404
     if not request.user.is_authenticated and not request.session.session_key:
         request.session.create()
@@ -37,7 +43,6 @@ def choose_sample(request):
             guest_session_key='' if request.user.is_authenticated else request.session.session_key,
             comment=marker,ai_status='not_started',ai_summary={})
         upload.file.save(SAMPLES[key],ContentFile(raw),save=True)
-    sample = next((item for item in _catalog() if item['key'] == key), None)
     if sample:
         # Use only repository-owned example bytes, not user-controlled uploads.
         raw = Path(settings.BASE_DIR, 'tests', 'fixtures', 'plans', SAMPLES[key]).read_bytes()

@@ -35,7 +35,7 @@ def guest_save(request, estimate_id):
         return HttpResponseBadRequest(tr('Расчёт изменился. Вернитесь к новой версии.', 'Есеп өзгерді. Жаңа нұсқаға оралыңыз.'))
     request.session[PENDING_WHOLE] = {
         'upload': source.upload_id, 'estimate': source.pk,
-        'action': 'quote' if request.POST.get('next') == 'quote' else 'save',
+        'action': request.POST.get('next') if request.POST.get('next') in ('quote', 'select') else 'save',
         'saved_at': int(time()),
     }
     return redirect('accounts:login')
@@ -80,10 +80,14 @@ def finish_guest_save(request, origin_key):
         upload.user = request.user
         upload.guest_session_key = ''
         upload.save(update_fields=['ai_summary', 'user', 'guest_session_key'])
-        project = new_floor_project(request.user, source)
-        saved = SavedWholeEstimate.objects.create(project=project, source=source, snapshot=deepcopy(source.snapshot))
+        if pending['action'] != 'select':
+            project = new_floor_project(request.user, source)
+            saved = SavedWholeEstimate.objects.create(project=project, source=source, snapshot=deepcopy(source.snapshot))
     if source.pk != pending['estimate']:
         messages.info(request, tr('Сохранена последняя версия расчёта.', 'Есептің соңғы нұсқасы сақталды.'))
+    if pending['action'] == 'select':
+        from django.urls import reverse
+        return redirect(reverse('accounts:save_whole', args=(source.pk,)) + '?next=save')
     if pending['action'] == 'quote':
         from .views import _meeting_supplier
         if _meeting_supplier() is not None:

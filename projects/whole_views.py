@@ -140,10 +140,14 @@ def whole_plan(request, pk):
                         translated = kz + name[len(ru):]
                         break
             room['display_name'] = translated
+    from .plan_access import plan_ai_state
+    state = plan_ai_state(request.user)
     return render(request, 'projects/whole_plan.html', {
         'upload': upload, 'analysis': analysis, 'estimate': estimate,
         'snapshot': display_snapshot, 'error': error, 'manual_input': manual_input, 'manual_error': manual_error,
-        'analysis_available': bool(settings.PLAN_AI_ENABLED and getattr(settings, 'OPENAI_API_KEY', '')),
+        'analysis_available': state in ('live', 'demo'),
+        'plan_ai_state': state,
+        'preferred_journey': bool(getattr(settings, 'ESEPTEP_GUIDED_DEMO', False) or not settings.ESEPTEP_DEMO_MODE),
 
         'unresolved_positions': sum(r.get('line_total') is None for r in estimate.snapshot['procurement']) if estimate else 0,
         'local_ai_enabled': bool(getattr(settings, 'LOCAL_AI_BUDGET_PATH', '')),

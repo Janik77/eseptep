@@ -1,6 +1,7 @@
 import re
 
 from django.conf import settings
+from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
@@ -76,7 +77,10 @@ def form_display(request, project, kind='', *, error='', status_code=200):
     repair = allowed(request.user, project)
     choices = [{'key':key, 'label':tr(kind_label('ru',key), kind_label('kk',key)),
                 'agreement':repair.agreements.filter(kind=key).first()} for key in ('works','materials')]
+    from .services import offer_rows
+    open_kinds = {row['kind'] for row in offer_rows(repair)} if not kind else set()
     for item in choices:
+        item['has_offer'] = item['key'] in open_kinds
         item['saved'] = bool(item['agreement'] and getattr(item['agreement'], 'demo_contract', None))
     ctx = {'project_id':project,'project_title':repair.project.title,'choices':choices,
            'kind':kind,'error':error_copy(error) if error else '', 'labels':ui_labels(),
@@ -172,6 +176,7 @@ def contract_ai_visible(user):
     return pilot_member(user, paid=True)
 
 
+@login_required
 @require_GET
 def choose(request, pk):
     repair = allowed(request.user, pk)
@@ -184,6 +189,7 @@ def choose(request, pk):
     return form_display(request,pk)
 
 
+@login_required
 @require_GET
 def show(request, pk, kind):
     return form_display(request,pk,kind)

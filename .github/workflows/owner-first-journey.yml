@@ -1,0 +1,62 @@
+name: Owner first journey
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [ru-390, kk-390, ru-1440, kk-1440, own-file, own-file-provider-failure]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt
+      - run: npm install --prefix "$RUNNER_TEMP/browser-deps" playwright@1.65.0
+      - name: Synthetic loopback only, no paid requests
+        shell: bash
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+          OPENAI_API_KEY: ""
+        run: |
+          export OWNER_QA_DIR="$(mktemp -d)"
+          export PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/browser-deps/node_modules/playwright"
+          export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"
+          echo "OWNER_QA_DIR=$OWNER_QA_DIR" >> "$GITHUB_ENV"
+          case "$SCENARIO" in
+            own-file-provider-failure) python tools/qa_owner_plan_server.py "$OWNER_QA_DIR" --failure > "$RUNNER_TEMP/app.log" 2>&1 & ;;
+            own-file) python tools/qa_owner_plan_server.py "$OWNER_QA_DIR" > "$RUNNER_TEMP/app.log" 2>&1 & ;;
+            *) python tools/run_owner_journey.py --data-dir "$OWNER_QA_DIR" --port 8252 > "$RUNNER_TEMP/app.log" 2>&1 & ;;
+          esac
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; tail -30 "$RUNNER_TEMP/app.log"' EXIT
+          ready=0
+          for i in $(seq 1 35); do
+            if curl -fsS http://127.0.0.1:8252/ -o /dev/null 2>/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          case "$SCENARIO" in
+            own-file*) node tools/qa_owner_own_plan.mjs ;;
+            *) OWNER_QA_LANG="${SCENARIO%-*}" OWNER_QA_WIDTH="${SCENARIO#*-}" node tools/qa_owner_journey.mjs ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-journey-${{ matrix.scenario }}
+          path: |
+            ${{ env.OWNER_QA_DIR }}/**/*.png
+            ${{ env.OWNER_QA_DIR }}/**/*checks.json
+          if-no-files-found: ignore

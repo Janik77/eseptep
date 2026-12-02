@@ -1,0 +1,15 @@
+{% load eseptep_i18n %}
+{% if example %}
+<section class="whole-package-proof" data-procurement-example aria-labelledby="package-proof-title">
+  <h2 id="package-proof-title">{% if LANGUAGE_CODE == 'kk' %}Қаптама саны қалай есептелді?{% else %}Как посчитали упаковки{% endif %}</h2>
+  <p><strong>{{ example.title|system_text }}</strong> · {% if LANGUAGE_CODE == 'kk' %}тікелей төсеу{% else %}прямая укладка{% endif %}</p>
+  <ol class="whole-package-steps">
+    <li><span>{% if LANGUAGE_CODE == 'kk' %}Төсеу ауданы{% else %}Площадь укладки{% endif %}</span><strong>{{ example.area|money }} м²</strong></li>
+    <li><span>{% if LANGUAGE_CODE == 'kk' %}Қор{% else %}Запас{% endif %}</span><strong>{{ example.reserve_percent }}% · +{{ example.reserve_area|money }} м²</strong></li>
+    <li><span>{% if LANGUAGE_CODE == 'kk' %}Қорымен бірге{% else %}Площадь с запасом{% endif %}</span><strong>{{ example.area_with_reserve|money }} м²</strong><small>{% if LANGUAGE_CODE == 'kk' %}Есепте жоғары дөңгелектелді{% else %}В расчёте округлено вверх{% endif %}: {{ example.quantity|money }} м²</small></li>
+    <li><span>{% if LANGUAGE_CODE == 'kk' %}Бүтін қаптамалар{% else %}Целые упаковки{% endif %}</span><strong>{{ example.purchase_quantity|money }} × {{ example.pack_coverage|money }} м² = {{ example.purchase_covered_quantity|money }} м²</strong></li>
+    <li><span>{% if LANGUAGE_CODE == 'kk' %}Қаптама бағасы × саны{% else %}Цена упаковки × количество{% endif %}</span><strong>{{ example.unit_price|money }} ₸ × {{ example.purchase_quantity|money }} = {{ example.line_total|money }} ₸</strong></li>
+  </ol>
+  <p class="whole-muted">{% if LANGUAGE_CODE == 'kk' %}Бұл есептік баға. Дүкен растаған сома оның жауабында көрсетіледі.{% else %}Это ориентир из расчёта. Подтверждённую цену смотрите в ответе магазина.{% endif %}</p>
+</section>
+{% endif %}

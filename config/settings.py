@@ -159,6 +159,8 @@ LOCAL_AI_BUDGET_PATH = os.getenv("LOCAL_AI_BUDGET_PATH", "")
 # Explicit opt-in for a separate, invitation-only hosted installation. Public
 # production and the Windows offline replay retain their previous behavior.
 ESEPTEP_CLOSED_PILOT = os.getenv('ESEPTEP_CLOSED_PILOT', '0') == '1'
+# Prepared fixture offer may only run in an explicit local synthetic demo.
+ESEPTEP_GUIDED_DEMO = ESEPTEP_DEMO_MODE and not PRODUCTION and os.getenv('ESEPTEP_GUIDED_DEMO', '0') == '1'
 ESEPTEP_PILOT_SUPPLIER_USERNAME = os.getenv('ESEPTEP_PILOT_SUPPLIER_USERNAME', '').strip()
 CONTRACT_DEMO_ENABLED = (not PRODUCTION or ESEPTEP_CLOSED_PILOT) and os.getenv('ESEPTEP_CONTRACT_DEMO_ENABLED', '0') == '1'
 CONTRACT_AI_ENABLED = CONTRACT_DEMO_ENABLED and os.getenv('ESEPTEP_CONTRACT_AI_ENABLED', '0') == '1'
