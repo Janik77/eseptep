@@ -3,7 +3,7 @@
 {% block content %}
 <section class="dashboard saved-estimate">
   <div class="dashboard-card">
-    {% if is_recipient %}<a class="back-link" href="{% url 'accounts:dashboard_supplier' %}">{% translate 'Кабинет поставщика' %}</a>{% else %}<a class="back-link" href="{% url 'accounts:dashboard_client' %}">{% translate '← Кабинет клиента' %}</a>{% endif %}
+    {% if is_recipient %}<a class="back-link" href="{% url 'accounts:dashboard_supplier' %}">{% translate 'Кабинет поставщика' %}</a>{% else %}<a data-back-to-project href="{% url 'accounts:client_project' service_request.project_id %}">{% if LANGUAGE_CODE == 'kk' %}← Жобаға оралу{% else %}← Вернуться в проект{% endif %}</a>{% endif %}
     <h1>{% translate 'Тестовая заявка' %} #{{ service_request.pk }}</h1>
     <p>{% translate 'Получатель:' %} <strong>{{ snapshot.supplier_name }}</strong></p>
     <p>{% translate 'Статус:' %} <strong data-request-status>{{ service_request.get_status_display|system_text }}</strong></p>

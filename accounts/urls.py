@@ -17,6 +17,7 @@ from .views import (
 )
 
 from .ai_views import explain_estimate
+from .project_hub import client_project
 
 app_name = 'accounts'
 
@@ -30,6 +31,7 @@ urlpatterns = [
     path('logout/', logout_view, name='logout'),
     path('dashboard/client/', client_dashboard, name='dashboard_client'),
     path('dashboard/client/projects/create/', client_project_create, name='client_project_create'),
+    path('dashboard/client/projects/<int:pk>/', client_project, name='client_project'),
     path('dashboard/master/', master_dashboard, name='dashboard_master'),
     path('dashboard/master/profile/', master_profile_edit, name='master_profile_edit'),
     path('dashboard/supplier/', supplier_dashboard, name='dashboard_supplier'),

@@ -62,6 +62,9 @@ def _persist_submission(user, slug, post, result, save, nonce, action, fingerpri
         if receipt.fingerprint != fingerprint or receipt.calculation_id is None:
             raise ValidationError(_(ERROR))
         return receipt.calculation
+    from accounts.release_recipients import legacy_broadcast_enabled
+    if action != 'save_estimate' and not legacy_broadcast_enabled():
+        raise ValidationError(_('Сначала сохраните смету. Рабочая заявка отправляется только выбранному получателю.'))
     actual = (result.get('parameter_snapshot') or {}).get('version', '')
     if post.get('parameter_version', '') != actual:
         message = ('Параметр защитной плёнки изменился. Проверьте новый расчёт и сохраните снова.'

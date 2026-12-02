@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import json
 from types import SimpleNamespace
+from django.contrib import messages
 from django.core import signing
 from django.db import transaction
 from django.db.models import F
@@ -13,7 +14,8 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST, require_GET
 from django.utils.translation import get_language
 from .models import ClientProject, SavedWholeEstimate, WholeSupplierOffer, ServiceRequest, UserProfile
-from .views import role_required, _meeting_supplier
+from .views import role_required
+from .release_recipients import live_market_enabled, whole_supplier
 from projects.models import WholePlanEstimate, ProjectUpload
 from .identifiers import parse_positive_id
 from .whole_comparison import compare_terms, date_text
@@ -32,20 +34,39 @@ def digest(value):
 def save_whole(request, estimate_id):
     source = get_object_or_404(WholePlanEstimate.objects.select_related('upload'), pk=estimate_id, upload__user=request.user)
     if request.method == 'GET':
-        return render(request,'accounts/whole_choose_project.html',{'source':source,'projects':ClientProject.objects.filter(user=request.user), 'next_action':'save' if request.GET.get('next')=='save' else 'quote'})
+        procurement = source.snapshot.get('procurement', [])
+        unresolved = sum(row.get('line_total') is None for row in procurement)
+        return render(request, 'accounts/whole_choose_project.html', {
+            'source': source, 'project_options': ClientProject.objects.filter(user=request.user),
+            'next_action': 'save' if request.GET.get('next') == 'save' else 'quote',
+            'unresolved_positions': unresolved, 'priced_positions': len(procurement) - unresolved,
+        })
     if request.POST.get('project_id') == 'new':
         from .whole_guest import new_floor_project
+        title = request.POST.get('project_title', '').strip()
+        city = request.POST.get('project_city', request.user.profile.city).strip()
+        if len(title) > 120 or any(ord(c) < 32 for c in title):
+            return HttpResponseBadRequest(tr('Введите название проекта до 120 символов.', 'Жобаның атауын 120 таңбаға дейін енгізіңіз.'))
+        if (title and not city) or len(city) > 120 or any(ord(c) < 32 for c in city):
+            return HttpResponseBadRequest(tr('Укажите город проекта до 120 символов.', 'Жоба қаласын 120 таңбаға дейін енгізіңіз.'))
         with transaction.atomic():
             # An explicitly requested first project is stored with its immutable estimate.
             ProjectUpload.objects.filter(pk=source.upload_id,user=request.user).update(ai_status=F('ai_status'))
             source = get_object_or_404(WholePlanEstimate.objects.select_related('upload'),pk=source.pk,upload__user=request.user)
-            saved = SavedWholeEstimate.objects.filter(source=source,project__user=request.user).order_by('-pk').first()
+            existing = SavedWholeEstimate.objects.filter(source=source, project__user=request.user)
+            # A different, explicitly named destination is intentional even when
+            # this revision already belongs to one of the user's other projects.
+            if title:
+                existing = existing.filter(project__title=title, project__city=city)
+            saved = existing.order_by('-pk').first()
             if saved is None:
                 if source.upload.ai_summary.get('whole_estimate_id') != source.pk:
                     return HttpResponseBadRequest(tr('Расчёт изменился. Откройте текущую версию.', 'Есеп өзгерді. Ағымдағы нұсқаны ашыңыз.'))
-                project = new_floor_project(request.user, source)
+                project = new_floor_project(request.user, source, title=title, city=city)
                 saved = SavedWholeEstimate.objects.create(project=project,source=source,snapshot=deepcopy(source.snapshot))
-        return redirect('accounts:whole_preview' if request.POST.get('next') == 'quote' and _meeting_supplier() else 'accounts:whole_saved', pk=saved.pk)
+        if request.POST.get('next') != 'quote':
+            messages.success(request, tr('Смета сохранена в «%(project)s».', 'Смета «%(project)s» жобасында сақталды.') % {'project': saved.project.title})
+        return redirect('accounts:whole_preview' if request.POST.get('next') == 'quote' and whole_supplier(saved.project.city) else 'accounts:whole_saved', pk=saved.pk)
     project = get_object_or_404(ClientProject, pk=parse_positive_id(request.POST.get('project_id')) or 0, user=request.user)
     # First statement inside the transaction is a write: no SQLite lock upgrade race.
     with transaction.atomic():
@@ -58,7 +79,9 @@ def save_whole(request, estimate_id):
             if source.upload.ai_summary.get('whole_estimate_id') != source.pk:
                 return HttpResponseBadRequest(tr('Расчёт изменился. Откройте текущую версию.', 'Есеп өзгерді. Ағымдағы нұсқаны ашыңыз.'))
             saved = SavedWholeEstimate.objects.create(project=project,source=source,snapshot=deepcopy(source.snapshot))
-    return redirect('accounts:whole_preview' if request.POST.get('next') == 'quote' and _meeting_supplier() else 'accounts:whole_saved', pk=saved.pk)
+    if request.POST.get('next') != 'quote':
+        messages.success(request, tr('Смета сохранена в «%(project)s».', 'Смета «%(project)s» жобасында сақталды.') % {'project': saved.project.title})
+    return redirect('accounts:whole_preview' if request.POST.get('next') == 'quote' and whole_supplier(saved.project.city) else 'accounts:whole_saved', pk=saved.pk)
 
 
 def owned_saved(request, pk):
@@ -70,7 +93,10 @@ def owned_saved(request, pk):
 def whole_saved(request, pk):
     saved = owned_saved(request,pk)
     from .whole_journey import project_stage
-    requests = saved.requests.filter(client=request.user).select_related('target_supplier','whole_offer').order_by('-pk')
+    requests = saved.requests.filter(client=request.user)
+    if live_market_enabled():
+        requests = requests.filter(request_snapshot__demo=False)
+    requests = requests.select_related('target_supplier','whole_offer').order_by('-pk')
     active_request = requests.first()
     return render(request,'accounts/whole_saved.html',{'saved':saved,
         'requests':requests, 'stage':project_stage(request.user, saved, active_request),
@@ -90,10 +116,14 @@ def guided_demo_offer(request, pk):
 @require_http_methods(['GET','POST'])
 def whole_preview(request, pk):
     saved = owned_saved(request,pk)
-    supplier = _meeting_supplier()
+    supplier = whole_supplier(saved.project.city)
     if not supplier or supplier.user_id == request.user.pk:
+        if live_market_enabled():
+            if request.method == 'GET':
+                return redirect('accounts:whole_saved', pk=saved.pk)
+            return HttpResponseBadRequest(tr('Магазин в вашем городе не подключён. Смета сохранена.', 'Қалаңызда дүкен қосылмаған. Смета сақталды.'))
         raise Http404
-    snapshot = {'schema':'whole-offer-v1','demo':True,'saved_id':saved.pk,'project_title':saved.project.title,
+    snapshot = {'schema':'whole-offer-v1','demo':not live_market_enabled(),'saved_id':saved.pk,'project_title':saved.project.title,
         'city':saved.project.city,'supplier_name':supplier.company_name}
     # Suppliers receive only reviewed procurement rows, not drawing or room evidence.
     from .whole_journey import quote_rows
@@ -141,7 +171,7 @@ def whole_preview(request, pk):
         with transaction.atomic():
             SavedWholeEstimate.objects.filter(pk=saved.pk).update(snapshot=F('snapshot'))
             locked = owned_saved(request,pk)
-            current_supplier = _meeting_supplier()
+            current_supplier = whole_supplier(locked.project.city)
             if not current_supplier or current_supplier.pk != supplier.pk:
                 raise Http404
             if locked.snapshot != saved.snapshot:
@@ -163,11 +193,21 @@ def accessible_request(request, pk):
         qs=qs.filter(target_supplier__user=request.user,target_supplier__is_active=True)
     else:
         raise Http404
-    return get_object_or_404(qs,pk=pk), role == 'supplier'
+    row = get_object_or_404(qs, pk=pk)
+    if row.request_snapshot.get('demo') is False:
+        if role == 'supplier':
+            assigned = whole_supplier(row.request_snapshot.get('city'))
+            if not live_market_enabled() or not assigned or assigned.pk != row.target_supplier_id:
+                raise Http404
+    elif live_market_enabled():
+        # Do not let historic fixture/demonstration requests enter live checkout.
+        raise Http404
+    return row, role == 'supplier'
 
 
 def offer_snapshot(post, snapshot):
     rows=[]
+    offered_date = date_text(post.get("delivery_date"))
     for row in snapshot['lines']:
         key=row['line_id']
         availability=post.get('availability_'+key,'unknown')
@@ -201,13 +241,31 @@ def offer_snapshot(post, snapshot):
                 supplied['purchase_quantity' if row.get('purchase_quantity') is not None else 'quantity'] = str(offered)
                 if row.get('purchase_unit') == 'pack' and row.get('pack_coverage') is not None:
                     supplied['purchase_covered_quantity'] = str(offered * Decimal(row['pack_coverage']))
+        if snapshot.get('demo') is False:
+            raw_stock = post.get('in_stock_'+key, '').strip().replace(',', '.')
+            later = date_text(post.get('backorder_on_'+key))
+            if raw_stock:
+                try:
+                    stock = Decimal(raw_stock)
+                    if (len(raw_stock) > 13 or not stock.is_finite() or not 0 <= stock <= quantity
+                            or stock.as_tuple().exponent < -4 or
+                            (row.get('purchase_unit') == 'pack' and stock != stock.to_integral_value())):
+                        raise ValueError
+                except InvalidOperation as exc:
+                    raise ValueError from exc
+                rest = quantity - stock
+                if (availability != 'available' or price is None or not rest or not later
+                        or (offered_date and later < offered_date)):
+                    raise ValueError
+                supplied.update(stock_now=str(stock), backorder_quantity=str(rest), backorder_on=later)
+            elif later:
+                raise ValueError
         # Price alone is not a confirmed offer when stock is unknown/unavailable.
         total=(price*quantity).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if price is not None and availability=='available' else None
         rows.append({**supplied,'unit_price':str(price) if price is not None else None,
             'availability':availability,'line_total':str(total) if total is not None else None})
     known=sum(Decimal(r['line_total']) for r in rows if r['line_total'] is not None)
     complete=bool(rows) and all(r['line_total'] is not None for r in rows)
-    offered_date = date_text(post.get('delivery_date'))
     return {**({'delivery_date': offered_date} if offered_date else {}), 'schema':'whole-supplier-offer-v1','lines':rows,'confirmed_subtotal':str(known) if any(r['line_total'] is not None for r in rows) else None,
         'total':str(known) if complete else None,'unconfirmed':sum(r['line_total'] is None for r in rows),
         'message':post.get('message','').strip()[:2000]}
@@ -252,7 +310,9 @@ def whole_request(request, pk):
             return redirect('accounts:whole_request',pk=pk)
     offer=WholeSupplierOffer.objects.filter(request=req,supplier_id=req.target_supplier_id).first()
     quote_lines = [{**row, 'entered_quantity': request.POST.get('offered_quantity_'+row['line_id'],'')[:13] if error else '', 'entered_price': request.POST.get('price_'+row['line_id'],'')[:12] if error else '',
-                    'entered_availability': request.POST.get('availability_'+row['line_id'],'unknown') if error else 'unknown'}
+                    'entered_availability': request.POST.get('availability_'+row['line_id'],'unknown') if error else 'unknown',
+                    'entered_stock': request.POST.get('in_stock_'+row['line_id'],'')[:13] if error else '',
+                    'entered_backorder_on': request.POST.get('backorder_on_'+row['line_id'],'')[:10] if error else ''}
                    for row in req.request_snapshot['lines']]
     return render(request,'accounts/whole_request.html',{'service_request':req,'snapshot':req.request_snapshot,
         'offer':offer,'comparison':compare_terms(req.request_snapshot, offer.snapshot) if offer else None,'is_recipient':recipient,'error':error,'quote_lines':quote_lines,

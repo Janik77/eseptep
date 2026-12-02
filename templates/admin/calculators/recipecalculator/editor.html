@@ -24,14 +24,18 @@
 <h2>{% if adding %}{% translate 'Добавить материал' %}{% else %}{% translate 'Изменить материал' %}{% endif %}: {{ target }}</h2>
 {% if variant %}<p>{% translate 'Комплект' %}: {% for v,label in catalog_variants %}{% if v == variant %}{{ label }}{% endif %}{% endfor %}</p>{% endif %}
 <p>{% translate 'Опубликованное правило' %}: <strong>{{ active_rule }}</strong>{% if pack_mass %} · {% translate 'Масса упаковки, кг' %}: <strong>{{ pack_mass }}</strong>{% endif %}</p>
-{% if is_primer and not entry.current_id %}<p>{% translate 'Исходная формула грунтовки: одна упаковка на 2 м². Это справочное значение, не норма производителя.' %}</p>{% endif %}
+{% if is_primer %}
+{% if primer_unverified %}<p class="help">{% translate 'Для опубликованного расчёта грунтовки нет подтверждённой нормы производителя. Исходная справочная формула: одна упаковка на 2 м².' %}</p>{% endif %}
+{% if active_rate %}<p>{% translate 'Площадь покрытия одной упаковки, м²' %}: <strong>{{ active_rate }}</strong></p>{% endif %}
+{% if active_source %}<p>{% translate 'Источник нормы или цены' %}: {{ active_source }}</p>{% endif %}
+{% endif %}
 {% if reference %}<p>{% translate 'По исходной формуле' %}: <strong>{{ reference.quantity }} {{ reference.unit|system_text }}</strong> × <strong>{{ reference.reference_price|money }} ₸</strong></p>{% endif %}
 {% if configured_example %}<p>{% translate 'Опубликовано' %}: <strong>{{ configured_example.quantity }} {{ configured_example.unit|system_text }}</strong> × <strong>{{ configured_example.reference_price|money }} ₸</strong></p>{% endif %}
 <form method="post">{% csrf_token %}
 <input type="hidden" name="material" value="{{ material }}"><input type="hidden" name="variant" value="{{ variant }}">
 <input type="hidden" name="revision" value="{{ entry.draft_revision|unlocalize }}">
 {{ form.non_field_errors }}
-{% for field in form %}<div class="recipe-field">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{% if field.name == 'rate' and material != 'mat_0034' %}<div class="help">{% translate 'Расход на площадь: единицы материала/м²; на слой: единицы материала/(м²·см); масса смеси: кг/(м²·см); длина рулона: м; фиксированное количество: единицы материала/объект; коэффициент: без единиц.' %}</div>{% endif %}</div>{% endfor %}
+{% for field in form %}<div class="recipe-field">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{% if field.name == 'rate' and not is_primer %}<div class="help">{% translate 'Расход на площадь: единицы материала/м²; на слой: единицы материала/(м²·см); масса смеси: кг/(м²·см); длина рулона: м; фиксированное количество: единицы материала/объект; коэффициент: без единиц.' %}</div>{% endif %}</div>{% endfor %}
 <div class="recipe-inline">
 <button class="button default" name="action" value="save" type="submit">{% translate 'Сохранить черновик' %}</button>
 <button class="button" name="action" value="reset" type="submit" formnovalidate>{% translate 'Вернуть исходное правило в черновике' %}</button>

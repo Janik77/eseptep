@@ -6,7 +6,7 @@
   <h1>{% if reviewing %}{% if LANGUAGE_CODE == 'kk' %}Сұранысты тексеріңіз{% else %}Проверьте запрос{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Материалдарды таңдаңыз{% else %}Выберите материалы{% endif %}{% endif %}</h1>
   <p>{{ snapshot.project_title }} · {{ snapshot.city }}</p>
   <h2>{{ snapshot.supplier_name }}</h2>
-  <p>{% if LANGUAGE_CODE == 'kk' %}Тек тест дүкенінің кабинетіне жіберіледі. Бұл тапсырыс емес, төлем алынбайды.{% else %}Только в кабинет тестового магазина. Без заказа и оплаты.{% endif %}</p>
+  <p>{% if LANGUAGE_CODE == 'kk' %}{% if snapshot.demo %}Тек тест дүкенінің кабинетіне жіберіледі.{% else %}Сұраныс осы дүкеннің кабинетіне жіберіледі.{% endif %} Бұл тапсырыс емес, төлем алынбайды.{% else %}Только в кабинет {% if snapshot.demo %}тестового {% endif %}указанного магазина. Без заказа и оплаты.{% endif %}</p>
   {% if reviewing %}
     {% include 'accounts/whole_lines.html' with lines=snapshot.lines %}
     {% include 'accounts/whole_request_subtotal.html' %}

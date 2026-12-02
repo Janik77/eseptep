@@ -53,7 +53,7 @@ try {
   await page.locator('.whole-facts').waitFor();
   assert.match(await page.locator('.whole-facts').innerText(),/4.*40\s*м²/);
   await shot('02-plan-calculation',3);
-  await page.locator('.whole-actions a[href$="?next=save"]').click();
+  await page.locator('[data-guided-save]').click();
   await page.locator('#whole-project').selectOption(String(meta.project));
   await page.locator('form:has(#whole-project) button[type=submit]').click();
   await page.waitForURL(/\/accounts\/whole\/\d+\//);

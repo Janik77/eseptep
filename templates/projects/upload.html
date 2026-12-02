@@ -27,6 +27,7 @@
             <form method="post" action="{% url 'projects:upload' %}">
                 {% csrf_token %}
                 <input type="hidden" name="sample" value="{{ plan.key }}">
+                {% if floor_project %}<input type="hidden" name="project" value="{{ floor_project.pk }}">{% endif %}
                 <button class="btn btn--secondary" type="submit">{% translate 'Открыть план' %}</button>
             </form>
         </article>

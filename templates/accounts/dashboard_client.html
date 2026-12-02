@@ -23,7 +23,7 @@
     <div class="dashboard-list">
       {% for project in projects %}
       <article class="dashboard-item">
-        <b>{{ project.title }}</b>
+        <b><a data-open-project href="{% url 'accounts:client_project' project.pk %}">{{ project.title }}</a></b>
         <p>{{ project.area_m2 }} {% translate 'м² ·' %} {{ project.rooms }} {% translate 'комн. ·' %} {{ project.get_status_display|system_text }}</p>
         <small>{{ project.created_at|date:'d.m.Y' }}</small>
         {% if project.floor_receipt %}
@@ -56,7 +56,7 @@
     </div>
   </div>
 
-  <div class="dashboard-card">
+  <div class="dashboard-card" id="client-requests">
     <h2>{% translate 'Мои заявки' %}</h2>
     <div class="dashboard-list">
       {% for req in service_requests %}

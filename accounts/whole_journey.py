@@ -14,6 +14,7 @@ from django.utils.translation import get_language
 
 from .models import SavedWholeEstimate, ServiceRequest, WholeSupplierOffer
 from .views import _meeting_supplier
+from .release_recipients import whole_supplier
 
 
 DEMO_CLIENTS = frozenset(('demo-client@example.test', 'demo-client-b@example.test'))
@@ -171,15 +172,15 @@ def project_stage(user, receipt, req=None):
                                   'Оқу жауабы дайын. Сыртқы хабарлама жіберілмейді.'),
                         label=tr('Открыть учебный ответ магазина', 'Дүкеннің оқу жауабын ашу'),
                         url=reverse('accounts:guided_demo_offer', args=(receipt.pk,)))
-        if _meeting_supplier() is not None:
+        if whole_supplier(receipt.project.city) is not None:
             return dict(code='ready', heading=tr('Смета сохранена', 'Смета сақталды'),
                         detail=tr('Следующий шаг за вами: проверьте состав запроса.',
                                   'Келесі қадам сізде: сұраныс құрамын тексеріңіз.'),
                         label=tr('Запросить предложение', 'Ұсыныс сұрау'),
                         url=reverse('accounts:whole_preview', args=(receipt.pk,)))
         return dict(code='saved', heading=tr('Смета сохранена', 'Смета сақталды'),
-                    detail=tr('Магазин пока не подключён. Смета доступна в проекте.',
-                              'Дүкен әзірге қосылмаған. Смета жобада қолжетімді.'))
+                    detail=tr('В вашем городе пока нет подключённого магазина. Смету можно открыть или скачать.',
+                              'Қалаңызда әзірге қосылған дүкен жоқ. Сметаны ашуға немесе жүктеуге болады.'))
     url = reverse('accounts:whole_request', args=(req.pk,))
     contract = material_contract_state(user, req)
     if contract:

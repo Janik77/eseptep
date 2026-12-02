@@ -1,6 +1,8 @@
 from core.localization import render
 from django.utils.translation import gettext as translate
 from .identifiers import parse_positive_id
+from .release_recipients import legacy_broadcast_enabled, live_market_enabled, live_master, live_supplier
+from repairs.models import city_key
 from functools import wraps
 
 from django.contrib import messages
@@ -198,6 +200,8 @@ def master_dashboard(request):
     )
 
     if request.method == 'POST':
+        if not legacy_broadcast_enabled():
+            raise Http404
         form = MasterResponseForm(request.POST)
         request_id = parse_positive_id(request.POST.get('request_id'))
         if request_id is None:
@@ -222,18 +226,31 @@ def master_dashboard(request):
         Q(request_type=ServiceRequest.RequestType.MASTER) | Q(request_type=ServiceRequest.RequestType.FULL_REPAIR)
     ).filter(status__in=OPEN_REQUEST_STATUSES,target_master__isnull=True).select_related('project', 'calculation')[:12]
 
-    my_responses = MasterResponse.objects.filter(master=master_profile).select_related('request', 'request__project').order_by('-created_at')[:12]
+    if not legacy_broadcast_enabled():
+        new_requests = new_requests.none()
+    from .turnkey_views import LIVE_SCHEMA, SCHEMA
+    targeted_requests = ServiceRequest.objects.filter(target_master=master_profile, project__user=F('client'),
+        request_snapshot__schema=LIVE_SCHEMA if live_market_enabled() else SCHEMA).exclude(client=request.user)
+    if live_market_enabled() and live_master(master_profile.city) != master_profile:
+        targeted_requests = targeted_requests.none()
+    my_responses = MasterResponse.objects.filter(master=master_profile).select_related('request', 'request__project').order_by('-created_at')
+    if live_market_enabled():
+        targeted_requests = [row for row in targeted_requests.order_by('-pk')[:30]
+                             if city_key(row.request_snapshot.get('city') or '') == city_key(master_profile.city)][:12]
+        my_responses = my_responses.filter(request__in=targeted_requests)
+    else:
+        targeted_requests = targeted_requests.order_by('-pk')[:12]
 
     return render(
         request,
         'accounts/dashboard_master.html',
         {
             'master_profile': master_profile,
-            'turnkey_requests': ServiceRequest.objects.filter(target_master=master_profile, project__user=F('client')).order_by('-pk')[:12],
+            'turnkey_requests': targeted_requests,
 
             'new_requests': new_requests,
             'response_form': form,
-            'my_responses': my_responses,
+            'my_responses': my_responses[:12],
         },
     )
 
@@ -276,12 +293,22 @@ def supplier_dashboard(request):
         },
     )
 
+    candidates = ServiceRequest.objects.filter(project__user=F('client')).exclude(client=request.user)
+    assigned = Q(target_supplier=supplier_profile, target_supplier__is_active=True)
+    if live_market_enabled():
+        if live_supplier(supplier_profile.city) == supplier_profile:
+            assigned &= Q(request_snapshot__demo=False, whole_estimate__isnull=False)
+        else:
+            assigned = Q(pk__in=[])
+    if legacy_broadcast_enabled():
+        assigned |= Q(target_supplier__isnull=True)
+    candidates = candidates.filter(assigned)
     if request.method == 'POST':
         form = SupplierResponseForm(request.POST)
         request_id = parse_positive_id(request.POST.get('request_id'))
         if request_id is None:
             return HttpResponseBadRequest(translate('Некорректная заявка.'))
-        service_request = get_object_or_404(ServiceRequest.objects.filter(Q(target_supplier__isnull=True) | Q(target_supplier=supplier_profile, target_supplier__is_active=True)).filter(project__user=F('client')).exclude(client=request.user).select_related('project', 'calculation'), id=request_id,
+        service_request = get_object_or_404(candidates.select_related('project', 'calculation'), id=request_id,
             request_type__in=[ServiceRequest.RequestType.SUPPLIER, ServiceRequest.RequestType.FULL_REPAIR],
             status__in=OPEN_REQUEST_STATUSES)
         if service_request.whole_estimate_id:
@@ -302,10 +329,17 @@ def supplier_dashboard(request):
         form = SupplierResponseForm()
 
     materials = SupplierMaterial.objects.filter(supplier=supplier_profile).order_by('-id')
-    requests = ServiceRequest.objects.filter(
-        Q(request_type=ServiceRequest.RequestType.SUPPLIER) | Q(request_type=ServiceRequest.RequestType.FULL_REPAIR)
-    ).filter(Q(target_supplier__isnull=True) | Q(target_supplier=supplier_profile, target_supplier__is_active=True)).filter(project__user=F('client')).exclude(client=request.user).filter(status__in=OPEN_REQUEST_STATUSES).select_related('project', 'calculation', 'target_supplier')[:12]
-    my_responses = SupplierResponse.objects.filter(supplier=supplier_profile).select_related('request', 'request__project').order_by('-created_at')[:12]
+    requests = candidates.filter(
+        request_type__in=(ServiceRequest.RequestType.SUPPLIER, ServiceRequest.RequestType.FULL_REPAIR),
+        status__in=OPEN_REQUEST_STATUSES,
+    ).select_related('project', 'calculation', 'target_supplier')[:12]
+    if live_market_enabled():
+        requests = [row for row in requests
+                    if city_key(row.request_snapshot.get('city') or '') == city_key(supplier_profile.city)]
+        offer_scope = [row.pk for row in candidates if city_key(row.request_snapshot.get('city') or '') == city_key(supplier_profile.city)]
+    else:
+        offer_scope = candidates.values('pk')
+    my_responses = SupplierResponse.objects.filter(supplier=supplier_profile, request_id__in=offer_scope).select_related('request', 'request__project').order_by('-created_at')[:12]
 
     return render(request, 'accounts/dashboard_supplier.html', {
         'supplier_profile': supplier_profile,
@@ -313,7 +347,7 @@ def supplier_dashboard(request):
         'supplier_requests': requests,
         'response_form': form,
         'my_responses': my_responses,
-        'whole_offers': WholeSupplierOffer.objects.filter(supplier=supplier_profile).select_related('request').order_by('-pk'),
+        'whole_offers': WholeSupplierOffer.objects.filter(supplier=supplier_profile, request_id__in=offer_scope).select_related('request').order_by('-pk'),
     })
 
 
@@ -447,7 +481,7 @@ def supplier_request_preview(request, calculation_id):
         return HttpResponseNotAllowed(['GET', 'POST'])
     calculation = get_object_or_404(Calculation.objects.select_related('project'),
         pk=calculation_id, project__user=request.user)
-    supplier = _meeting_supplier()
+    supplier = _meeting_supplier() if not live_market_enabled() else None
     if supplier is None or not _meeting_estimate_supported(calculation):
         raise Http404
     snapshot = _request_snapshot(calculation, supplier)
@@ -501,6 +535,8 @@ def supplier_request_detail(request, request_id):
     service_request = get_object_or_404(requests, pk=request_id)
     if service_request.whole_estimate_id:
         return redirect('accounts:whole_request',pk=service_request.pk)
+    if live_market_enabled():
+        raise Http404
     if request.method == 'POST':
         if role != UserProfile.Role.SUPPLIER or request.POST.get('action') != 'mark_viewed':
             return HttpResponseForbidden(translate('Недостаточно прав доступа.'))

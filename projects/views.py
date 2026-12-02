@@ -52,7 +52,9 @@ def project_download(request, pk):
 
 
 def project_upload(request):
+    from accounts.save_context import floor_project, floor_result
     from .demo_samples import open_sample, typical_plans
+    project = floor_project(request)
     from .plan_access import plan_ai_state
     hosted = getattr(settings, 'ESEPTEP_CLOSED_PILOT', False)
     ai_state = plan_ai_state(request.user)
@@ -114,7 +116,7 @@ def project_upload(request):
                 file=upload_form.cleaned_data['file'], comment=upload_form.cleaned_data['comment'],
                 ai_status=AI_ANALYSIS_MODE, ai_summary=DEMO_AI_SUMMARY)
             if action == 'save_plan' or (hosted and ai_state == 'unavailable'):
-                return redirect('projects:whole_plan', pk=upload.pk)
+                return floor_result(upload.pk, project)
             if request.POST.get('action') == 'upload_calculate':
                 from .plan_analysis import analyze, PlanError
                 from .whole_plan import initial_rooms, persist_estimate
@@ -129,10 +131,10 @@ def project_upload(request):
                 except PlanError as exc:
                     from .plan_messages import plan_message
                     messages.warning(request, plan_message(str(exc)))
-                return redirect('projects:whole_plan', pk=upload.pk)
+                return floor_result(upload.pk, project)
             messages.success(request, _('Файл сохранён. Теперь откройте план и подтвердите площадь.'))
     return render(request, 'projects/upload.html', {
-        'typical_plans': plans,
+        'typical_plans': plans, 'floor_project': project,
         'plan_ai_state': ai_state,
         'rate_config': rate_config,
         'upload': upload, 'estimate': estimate, 'upload_form': upload_form, 'estimate_form': estimate_form,

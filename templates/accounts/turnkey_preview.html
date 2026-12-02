@@ -4,7 +4,7 @@
 <h1>{% if LANGUAGE_CODE == 'kk' %}Шеберге өтінімді тексеріңіз{% else %}Проверьте запрос мастеру{% endif %}</h1>
 <p>{% if LANGUAGE_CODE == 'kk' %}Алушы{% else %}Получатель{% endif %}: <strong>{{ snapshot.recipient }}</strong></p>
 {% include "accounts/turnkey_summary.html" %}
-<p>{% if LANGUAGE_CODE == 'kk' %}Тек сынақ шеберінің кабинетіне. Хабарлама, төлем және келісімшарт жоқ.{% else %}Только в кабинет тестового мастера. Без внешнего сообщения, оплаты и договора.{% endif %}</p>
+{% if demo_request %}<p>{% if LANGUAGE_CODE == 'kk' %}Тек сынақ шеберінің кабинетіне. Хабарлама, төлем және келісімшарт жоқ.{% else %}Только в кабинет тестового мастера. Без внешнего сообщения, оплаты и договора.{% endif %}</p>{% else %}<p>{% if LANGUAGE_CODE == 'kk' %}Өтінім осы шебердің кабинетіне жіберіледі. Төлем алынбайды.{% else %}Заявка появится в кабинете указанного мастера. Оплата не взимается.{% endif %}</p>{% endif %}
 <form method="post" class="auth-form">{% csrf_token %}<input type="hidden" name="quote" value="{{ token }}">
 {% if pilot_projects %}
 <label for="repair-project">{% if LANGUAGE_CODE == 'kk' %}Жобаны таңдаңыз{% else %}Выберите проект{% endif %}</label>

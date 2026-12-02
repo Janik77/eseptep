@@ -3,7 +3,7 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/my-repair.css' %}"><link rel="stylesheet" href="{% static 'css/repair-contract.css' %}">{% endblock %}
 {% block content %}
 <section class="repair-shell contract-shell" data-contract-page>
-  <a href="{% url 'repairs:detail' project_id %}">{{ labels.repair }}</a>{% if kind %} <span aria-hidden="true">/</span> <a href="{% url 'repairs:contract_choose' project_id %}">{{ labels.back }}</a>{% endif %}
+  {% if request.user.profile.role == 'client' %}<a data-back-to-project href="{% url 'accounts:client_project' project_id %}">{% if LANGUAGE_CODE == 'kk' %}← Жобаға оралу{% else %}← Вернуться в проект{% endif %}</a> <span aria-hidden="true">/</span> {% endif %}<a href="{% url 'repairs:detail' project_id %}">{{ labels.repair }}</a>{% if kind %} <span aria-hidden="true">/</span> <a href="{% url 'repairs:contract_choose' project_id %}">{{ labels.back }}</a>{% endif %}
   <header class="repair-hero contract-hero">
     <div><p class="repair-eyebrow">{{ labels.private }}</p><h1>{% if kind == 'materials' %}{% if LANGUAGE_CODE == 'kk' %}Жеткізу шарты{% else %}Договор поставки{% endif %}{% elif kind == 'works' %}{% if LANGUAGE_CODE == 'kk' %}Жөндеу шарты{% else %}Договор ремонта{% endif %}{% else %}{{ labels.demo }}{% endif %}</h1><p class="repair-muted">{{ project_title }}</p></div>
     {% if contract %}<div><span class="contract-chip" lang="{{ contract.language }}" data-contract-status>{{ contract_status }}</span><p class="repair-muted">{{ agreement.provider }} · #{{ version.revision }}</p></div>{% endif %}

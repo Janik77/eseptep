@@ -127,6 +127,52 @@ class RecipeWorkflowTests(TestCase):
         self.assertGreater(self._row(deeper, 'Наливной пол 25 кг')['quantity'],
                            self._row(first, 'Наливной пол 25 кг')['quantity'])
 
+    def test_floor_primer_warns_until_its_own_coverage_rule_is_published(self):
+        buyer_warning = 'Норма не подтверждена. Уточните количество перед закупкой.'
+        admin_warning = 'Для опубликованного расчёта грунтовки нет подтверждённой нормы производителя.'
+        editor_url = f'{self.admin_url}?material=mat_0034'
+        old_result, old_token = self._result()
+        self.assertEqual(self._submit(old_token).status_code, 302)
+        old = self.project.calculations.get()
+        self.assertEqual(self._row(old_result)['quantity'], 125)
+        self.assertContains(self.admin.get(editor_url), admin_warning)
+        self.assertContains(self.client.post(self.calc_url, {'area':'250','thickness':'2'}), buyer_warning)
+
+        # An unrelated recipe edition is not confirmation of the primer norm.
+        self.assertEqual(self.admin.post(self.admin_url, {
+            'action':'save', 'revision':'0', 'material':'mat_0078', 'variant':'',
+            'mode':'legacy', 'price':'500', 'rounding':'native', 'source':'Тест'
+        }).status_code, 302)
+        self.assertEqual(self._publish(self._preview()).status_code, 302)
+        self.assertContains(self.admin.get(editor_url), admin_warning)
+
+        params = {'action':'save', 'material':'mat_0034', 'variant':'',
+                  'rate':'50', 'rounding':'native', 'source':'Тестовая упаковка; не норма производителя',
+                  'revision':'2', 'price':'430'}
+        # Neither the floor's thickness nor another pack's mass can be used here.
+        self.assertContains(self.admin.post(self.admin_url, {
+            **params, 'mode':'layer', 'pack_mass':'10'
+        }), 'Выберите корректный вариант')
+        invalid_pack = self.admin.post(self.admin_url, {**params, 'mode':'coverage', 'pack_mass':'5'})
+        self.assertTrue(invalid_pack.context['form'].errors.get('pack_mass'))
+        saved = self.admin.post(self.admin_url, {**params, 'mode':'coverage', 'pack_mass':'10'})
+        self.assertEqual(saved.status_code, 302)
+        self.assertContains(self.admin.get(editor_url), admin_warning)  # draft is not active
+        self.assertEqual(self._publish(self._preview()).status_code, 302)
+        published = self.admin.get(editor_url)
+        self.assertNotContains(published, admin_warning)
+        self.assertContains(published, 'Тестовая упаковка; не норма производителя')
+        self.assertNotContains(self.client.post(self.calc_url, {'area':'250','thickness':'2'}), buyer_warning)
+        after, _ = self._result(thickness='4')
+        self.assertEqual((self._row(after)['quantity'], self._row(after)['total']), (5, 2150))
+        self.assertEqual(self._row(old.result_data)['quantity'], 125)
+        self.assertRegex(self._pdf(old), r'Грунтовка 10 кг 125 шт 50\s*000')
+
+    def test_floor_primer_buyer_warning_in_kazakh(self):
+        self.client.cookies['django_language'] = 'kk'
+        response = self.client.post(self.calc_url, {'area':'250','thickness':'2'})
+        self.assertContains(response, 'Шығын нормасы расталмаған. Сатып алмас бұрын мөлшерін нақтылаңыз.')
+
     def test_validation_and_stale_preview(self):
         result = self._draft(rate='0')
         self.assertEqual(result.status_code,200)

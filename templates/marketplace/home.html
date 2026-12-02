@@ -55,7 +55,7 @@
                         <li>{{ item|system_text }}</li>
                     {% endfor %}
                 </ul>
-                {% if package.quote_url %}<a class="btn btn--primary" href="{{ package.quote_url }}" data-turnkey-quote="{{ package.key }}">{% if LANGUAGE_CODE == 'kk' %}Шеберден ұсыныс сұрау{% else %}Запросить предложение мастера{% endif %}</a>{% endif %}
+                {% if package.quote_url %}<a class="btn btn--primary" href="{{ package.quote_url }}" data-turnkey-quote="{{ package.key }}">{% if LANGUAGE_CODE == 'kk' %}Шеберден ұсыныс сұрау{% else %}Запросить предложение мастера{% endif %}</a>{% elif package.master_unavailable %}<p>{% if LANGUAGE_CODE == 'kk' %}Қалаңызда әзірге қосылған шебер жоқ. Құнын тек бағдар ретінде пайдаланыңыз.{% else %}В этом городе пока нет подключённого мастера. Расчёт остаётся у вас для ориентира.{% endif %}</p>{% endif %}
             </div>
         </details>
     {% endfor %}

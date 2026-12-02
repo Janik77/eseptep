@@ -168,6 +168,7 @@ def calculator_detail(request, slug):
         from .offers import attach_offers
         attach_offers(result)
     from .submissions import result_token
+    from accounts.release_recipients import legacy_broadcast_enabled
     return render(
         request,
         'calculators/detail.html',
@@ -188,6 +189,7 @@ def calculator_detail(request, slug):
             'can_save_calculation': request.user.is_authenticated and getattr(getattr(request.user, 'profile', None), 'role', None) == UserProfile.Role.CLIENT,
             'selected_project_id': (source or {}).get('project_id', ''),
             'show_auth_save_cta': not request.user.is_authenticated,
+            'legacy_broadcast_enabled': legacy_broadcast_enabled(),
         },
     )
 

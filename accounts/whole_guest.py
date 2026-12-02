@@ -41,11 +41,11 @@ def guest_save(request, estimate_id):
     return redirect('accounts:login')
 
 
-def new_floor_project(user, source):
+def new_floor_project(user, source, title=None, city=None):
     snapshot = source.snapshot
     return ClientProject.objects.create(
-        user=user, title=tr('Расчёт по плану', 'Жоспар бойынша есеп') + f' #{source.upload_id}',
-        city=user.profile.city, area_m2=snapshot['known_area'], rooms=len(snapshot['rooms']),
+        user=user, title=title or tr('Расчёт по плану', 'Жоспар бойынша есеп') + f' #{source.upload_id}',
+        city=city if city is not None else user.profile.city, area_m2=snapshot['known_area'], rooms=len(snapshot['rooms']),
     )
 
 
@@ -87,9 +87,9 @@ def finish_guest_save(request, origin_key):
         messages.info(request, tr('Сохранена последняя версия расчёта.', 'Есептің соңғы нұсқасы сақталды.'))
     if pending['action'] == 'select':
         from django.urls import reverse
-        return redirect(reverse('accounts:save_whole', args=(source.pk,)) + '?next=save')
+        return redirect(reverse('projects:whole_plan', args=(source.upload_id,)) + '?save=1#save-estimate')
     if pending['action'] == 'quote':
-        from .views import _meeting_supplier
-        if _meeting_supplier() is not None:
+        from .release_recipients import whole_supplier
+        if whole_supplier(saved.project.city) is not None:
             return redirect('accounts:whole_preview', pk=saved.pk)
     return redirect('accounts:whole_saved', pk=saved.pk)

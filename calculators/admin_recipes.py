@@ -82,6 +82,7 @@ class RuleForm(forms.Form):
 
     def __init__(self, calc, key, *args, add=False, **kwargs):
         self.calc, self.key, self.add = calc, key, add
+        self.is_floor_primer = calc['slug'] == 'nalivnoy-pol' and key == 'mat_0034'
         super().__init__(*args, **kwargs)
         unit = BY_KEY[key]['unit']
         fields = {f['name']: f for f in calc['fields']}
@@ -99,6 +100,9 @@ class RuleForm(forms.Form):
             modes.append(COUNT)
         if unit == 'м' and not add:
             modes.append(PACK_LENGTH)
+        if self.is_floor_primer:
+            # Screed depth is not the number of primer coats.
+            modes = [LEGACY, COVERAGE]
         self.fields['mode'].choices = [(mode, MODE_LABELS[mode]) for mode in modes]
         self.fields['count_field'].choices = [('', '—')] + [(k, COUNT_LABELS[k]) for k in count_fields]
         self.fields['replacement'].choices = [('', gettext_lazy('Без замены'))] + [
@@ -108,11 +112,19 @@ class RuleForm(forms.Form):
             for field in fields.values() if field.get('type') == 'select' for choice in field['options']]
         if unit in WHOLE_PURCHASE_UNITS:
             self.fields['rounding'].choices = list(self.fields['rounding'].choices)[:2]
-        if key == 'mat_0034' and calc['slug'] == 'nalivnoy-pol':
+        if self.is_floor_primer:
             self.fields['rate'].label = _('Площадь покрытия одной упаковки, м²')
             self.fields['price'].label = _('Цена за упаковку, ₸')
             self.fields['pack_mass'].initial = '10'
-            self.fields['rate'].help_text = _('Используется с правилом «Покрытие одной упаковки». Общий расход делится на покрытие; закупка округляется вверх.')
+            self.fields['rate'].help_text = _(
+                'Покрытие 10 кг должно соответствовать основанию и числу слоёв из техкарты. '
+                'Калькулятор не определяет их автоматически и не использует толщину наливного пола.'
+            )
+            self.fields['pack_mass'].help_text = _('Для этой позиции фасовка 10 кг. Для другой фасовки нужна другая позиция.')
+            self.fields['source'].help_text = _(
+                'Укажите артикул и ссылку или дату техкарты, основание и число слоёв; '
+                'для цены укажите источник и дату.'
+            )
         else:
             self.fields['price'].label = _('Цена за единицу «%(unit)s», ₸') % {'unit': _(unit)}
             self.fields['rate'].label = _('Норма (единица зависит от правила)')
@@ -123,6 +135,12 @@ class RuleForm(forms.Form):
         mode = data.get('mode')
         if mode and mode != LEGACY and data.get('rate') is None:
             self.add_error('rate', _('Введите положительное значение нормы.'))
+        if self.is_floor_primer and mode == COVERAGE:
+            if data.get('pack_mass') is not None and data['pack_mass'] != Decimal('10'):
+                self.add_error('pack_mass', _('Для этой позиции фасовка 10 кг. Для другой фасовки нужна другая позиция.'))
+            elif not self.has_error('pack_mass'):
+                # Earlier clients may omit this field; the SKU still fixes the pack at 10 kg.
+                data['pack_mass'] = Decimal('10')
         if mode == CONSUMPTION and data.get('pack_mass') is None:
             self.add_error('pack_mass', _('Укажите массу одной упаковки.'))
         if mode == COUNT and not data.get('count_field'):
@@ -231,13 +249,13 @@ def editor(request, admin, entry):
     token = None
     reference = None
     existing = None
+    active = (entry.current.rules.get(handle) or {}) if entry.current_id else {}
     if selected:
         form = RuleForm(definition, key, request.POST if action=='save' else None, initial=initial, add=adding)
         try:
             base = calculate_base(definition, inputs)
             group = next((v for v in base.get('variants',[]) if v['key']==variant), base)
             reference = next((r for r in group['materials'] if material_key(r['title'],r['unit'])==key), None)
-            active = (entry.current.rules.get(handle) or {}) if entry.current_id else {}
             if active:
                 old_result = apply(entry.slug, definition, base, entry.current_id, entry.current.rules)
                 old_group = next((v for v in old_result.get('variants',[]) if v['key']==variant), old_result)
@@ -332,10 +350,13 @@ def editor(request, admin, entry):
         'entry':entry, 'definition':definition, 'groups':groups, 'form':form, 'token':token,
         'reference':reference, 'configured_example':existing, 'target':material_label(key) if selected else '', 'material':key,
         'variant':variant, 'adding':adding, 'preview':preview, 'error':error,
-        'active_rule': MODE_LABELS[(entry.current.rules.get(handle) or {}).get('mode', LEGACY)] if entry.current_id else MODE_LABELS[LEGACY],
+        'active_rule': MODE_LABELS[active.get('mode', LEGACY)],
+        'active_rate': active.get('rate') if active.get('mode') == COVERAGE else None,
+        'active_source': active.get('source'),
+        'primer_unverified': active.get('mode') != COVERAGE or not active.get('source'),
         'is_primer': entry.slug == 'nalivnoy-pol' and key == 'mat_0034',
         'inputs':_test_fields(definition,inputs), 'modes':MODE_LABELS, 'history':entry.editions.all()[:20],
         'catalog_options':sorted(((r['key'],material_label(r['key'])) for r in REGISTRY), key=lambda x:x[1]),
         'catalog_variants':[(v,VARIANT_LABELS[v]) for v in catalog], 'return_url':_link(admin,entry),
-        'pack_mass': item.get('pack_mass') or ('10' if key=='mat_0034' else None),
+        'pack_mass': active.get('pack_mass') or ('10' if entry.slug == 'nalivnoy-pol' and key == 'mat_0034' else None),
     })

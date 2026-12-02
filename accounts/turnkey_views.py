@@ -14,9 +14,11 @@ from core.renovation_rates import rate_configuration, renovation_estimate
 from .forms import MasterResponseForm
 from .models import ClientProject, MasterProfile, MasterResponse, ServiceRequest, UserProfile
 from .views import role_required
+from .release_recipients import live_market_enabled, live_master
 from .whole_views import digest, tr
 
 SCHEMA = 'turnkey-demo-v1'
+LIVE_SCHEMA = 'turnkey-live-v1'
 SALT = 'turnkey-quote.v1'
 RESPONSE_SALT = 'turnkey-reply.v1'
 DEMO_MASTER = 'demo-master@example.test'
@@ -31,9 +33,13 @@ def meeting_master():
     ).first()
 
 
+def quote_master(city):
+    return live_master(city) if live_market_enabled() else meeting_master()
+
+
 def signed_quote(estimate, city, provider):
     snapshot = {
-        'schema': SCHEMA, 'area': estimate['area'], 'city': city,
+        'schema': LIVE_SCHEMA if live_market_enabled() else SCHEMA, 'area': estimate['area'], 'city': city,
         'package': estimate['repair_level_key'], 'rate': estimate['rate_per_m2'],
         'budget': estimate['total'], 'rate_version': estimate['configuration']['version'],
         'recipient': provider.full_name, 'recipient_id': provider.pk,
@@ -43,7 +49,7 @@ def signed_quote(estimate, city, provider):
 
 def valid_snapshot(token, master):
     data = signing.loads(token, salt=SALT, max_age=3600)
-    if not isinstance(data, dict) or data.get('schema') != SCHEMA or data.get('recipient_id') != master.pk or data.get('recipient') != master.full_name:
+    if not isinstance(data, dict) or data.get('schema') != (LIVE_SCHEMA if live_market_enabled() else SCHEMA) or data.get('recipient_id') != master.pk or data.get('recipient') != master.full_name:
         raise ValueError
     return data
 
@@ -51,11 +57,14 @@ def valid_snapshot(token, master):
 @role_required(UserProfile.Role.CLIENT)
 @require_http_methods(['GET', 'POST'])
 def preview(request):
-    master = meeting_master()
-    if master is None:
-        raise Http404
     token = request.GET.get('quote', '') if request.method == 'GET' else request.POST.get('quote', '')
     try:
+        probe = signing.loads(token, salt=SALT, max_age=3600)
+        if not isinstance(probe, dict) or not isinstance(probe.get('city'), str):
+            raise ValueError
+        master = quote_master(probe['city'])
+        if not master or master.user_id == request.user.pk:
+            raise Http404
         snapshot = valid_snapshot(token, master)
     except (signing.BadSignature, ValueError):
         return HttpResponseBadRequest(tr('Расчёт устарел. Откройте предварительную оценку заново.', 'Есеп ескірді. Бастапқы бағалауды қайта ашыңыз.'))
@@ -80,7 +89,7 @@ def preview(request):
                     raise Http404
                 project = repair.project
             lock_price_configuration()
-            master = meeting_master()
+            master = quote_master(snapshot['city'])
             if not master or master.pk != snapshot['recipient_id'] or master.full_name != snapshot['recipient']:
                 raise Http404
             existing = ServiceRequest.objects.filter(pilot_key=key, client=request.user, project__user=request.user, target_master=master).first()
@@ -99,7 +108,7 @@ def preview(request):
                 request_type=ServiceRequest.RequestType.FULL_REPAIR, target_master=master,
                 pilot_key=key, request_snapshot=snapshot)
         return redirect('accounts:turnkey_request', pk=req.pk)
-    return render(request, 'accounts/turnkey_preview.html', {'snapshot':snapshot, 'token':token, 'pilot_projects':pilot_projects})
+    return render(request, 'accounts/turnkey_preview.html', {'snapshot':snapshot, 'token':token, 'pilot_projects':pilot_projects, 'demo_request': snapshot['schema'] == SCHEMA})
 
 
 @require_http_methods(['GET', 'POST'])
@@ -115,18 +124,24 @@ def receipt(request, pk):
 
 
 def _request(request, pk, recipient):
-    if not settings.ESEPTEP_DEMO_MODE or settings.PRODUCTION:
-        raise Http404
+    live = live_market_enabled()
     qs = ServiceRequest.objects.filter(request_type=ServiceRequest.RequestType.FULL_REPAIR,
-        target_master__isnull=False, project__user=F('client'), request_snapshot__schema=SCHEMA).select_related('target_master')
-    if recipient:
-        master = meeting_master()
-        if not master or master.user_id != request.user.pk:
+        target_master__isnull=False, project__user=F('client'),
+        request_snapshot__schema=LIVE_SCHEMA if live else SCHEMA).select_related('target_master', 'project')
+    if not live and (not settings.ESEPTEP_DEMO_MODE or settings.PRODUCTION):
+        # Existing owners may read their own real receipt if routing is paused.
+        if recipient:
             raise Http404
-        qs = qs.filter(target_master=master)
-    else:
-        qs = qs.filter(client=request.user)
+        qs = ServiceRequest.objects.filter(request_type=ServiceRequest.RequestType.FULL_REPAIR,
+            target_master__isnull=False, project__user=F('client'),
+            request_snapshot__schema=LIVE_SCHEMA).select_related('target_master', 'project')
+    qs = (qs.filter(target_master__user=request.user).exclude(client=request.user) if recipient
+          else qs.filter(client=request.user))
     req = get_object_or_404(qs, pk=pk)
+    if recipient:
+        master = quote_master(req.request_snapshot.get('city'))
+        if not master or master.pk != req.target_master_id:
+            raise Http404
     payload = {'request': req.pk, 'target': req.target_master_id, 'digest': digest(req.request_snapshot)}
     form, error = MasterResponseForm(), ''
     if request.method == 'POST':
@@ -146,7 +161,7 @@ def _request(request, pk, recipient):
             with transaction.atomic():
                 qs.filter(pk=req.pk).update(status=F('status'))
                 locked = get_object_or_404(qs, pk=req.pk)
-                current = meeting_master()
+                current = quote_master(locked.request_snapshot.get('city'))
                 if current is None or current.pk != locked.target_master_id or digest(locked.request_snapshot) != payload['digest']:
                     raise Http404
                 open_statuses = (ServiceRequest.Status.NEW, ServiceRequest.Status.VIEWED, ServiceRequest.Status.RESPONDED)
@@ -160,5 +175,5 @@ def _request(request, pk, recipient):
     response = MasterResponse.objects.filter(request=req, master=req.target_master).first()
     return render(request,'accounts/turnkey_request.html',{
         'service_request':req, 'snapshot':req.request_snapshot, 'recipient':recipient,
-        'reply':response, 'form':form, 'error':error, 'token':signing.dumps(payload,salt=RESPONSE_SALT),
+        'reply':response, 'demo_request': req.request_snapshot.get('schema') == SCHEMA, 'form':form, 'error':error, 'token':signing.dumps(payload,salt=RESPONSE_SALT),
     },status=400 if error else 200)

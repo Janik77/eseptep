@@ -89,6 +89,11 @@ def report(contract, rev):
             proposed = details.get('quantities', {}).get(key)
             remainder = (f' · {word(lang, "предложено", "ұсынылған")}: {proposed} {unit(line["unit"])}' if proposed else '')
             rows.append(('body', f'{line["name"]} · {line["quantity"]} {unit(line["unit"])} × {money(line["unit_price"])} ₸{remainder}'))
+            if line.get('backorder_on'):
+                availability = word(lang, 'В наличии', 'Қазір бар')
+                remainder_label = word(lang, 'Довоз', 'Қалғанын жеткізу')
+                rows.append(('body', f'{availability}: {line["stock_now"]} {unit(line["unit"])}; '
+                                     f'{remainder_label}: {line["backorder_quantity"]} {unit(line["unit"])} ({line["backorder_on"]}).'))
     if snap['deliveries']:
         rows.append(('heading', word(lang, 'Назначенные окна доставки', 'Белгіленген жеткізу уақыты')))
         if snap['delivery_address']:

@@ -130,9 +130,10 @@
                             <strong>{% translate 'Кол-во' %}</strong>
                         </div>
                         <div class="materials-table materials-table--primary materials-table--priced">
+                            {% translate 'Грунтовка 10 кг' as floor_primer_title %}
                             {% for material in result.materials %}
                                 <div class="materials-table__row">
-                                    <div><b>{{ material.title }}</b><small>{% blocktranslate with amount=material.reference_price|money unit=material.unit %}Справочно ₸ {{ amount }} за {{ unit }}{% endblocktranslate %}</small></div>
+                                    <div><b>{{ material.title }}</b><small>{% blocktranslate with amount=material.reference_price|money unit=material.unit %}Справочно ₸ {{ amount }} за {{ unit }}{% endblocktranslate %}</small>{% if calculator.slug == 'nalivnoy-pol' and material.title == floor_primer_title and material.configured_rule != 'coverage' %}<small>{% translate 'Норма не подтверждена. Уточните количество перед закупкой.' %}</small>{% endif %}</div>
                                     <div class="quantity-cell"><strong class="quantity-value">{{ material.quantity }}&nbsp;{{ material.unit }}</strong>
                                     <small class="material-line-total">₸ {{ material.reference_total|money }}</small></div>
                                 </div>
@@ -145,7 +146,7 @@
                             <textarea class="master-template__text" data-single-copy-source aria-label="{% translate 'Список материалов без цен' %}">ESEPTEP.KZ
 {{ calculator.title }}
 
-{% for material in result.materials %}{% if material.quantity > 0 %}{{ forloop.counter }}. {{ material.title }} — {{ material.quantity }} {{ material.unit }}
+{% for material in result.materials %}{% if material.quantity > 0 %}{{ forloop.counter }}. {{ material.title }} — {% if calculator.slug == 'nalivnoy-pol' and material.title == floor_primer_title and material.configured_rule != 'coverage' %}{% translate 'Норма не подтверждена. Уточните количество перед закупкой.' %}{% else %}{{ material.quantity }} {{ material.unit }}{% endif %}
 {% endif %}{% endfor %}
 {% translate 'Список составлен через ESEPTEP.KZ' %}</textarea>
                             <button class="btn btn--secondary" type="button" data-copy-single>{% translate 'Скопировать список материалов без цен' %}</button>
@@ -173,7 +174,7 @@
                             </select>
                         </label>
                         <button class="btn btn--secondary" type="submit" name="action" value="save_estimate">{% translate 'Сохранить в выбранный проект' %}</button>
-                        {% if not demo_mode %}
+                        {% if not demo_mode and legacy_broadcast_enabled %}
                         <button class="btn btn--primary" type="submit" name="action" value="request_master">{% translate 'Отправить заявку мастерам' %}</button>
                         <button class="btn btn--secondary" type="submit" name="action" value="request_supplier">{% translate 'Отправить запрос поставщикам' %}</button>
                         {% else %}<p>{% translate 'Сначала сохраните смету, затем запросите предложение конкретного поставщика.' %}</p>{% endif %}

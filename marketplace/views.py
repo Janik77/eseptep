@@ -86,8 +86,9 @@ def marketplace_home(request):
         except InputValidationError as exc:
             form_errors = exc.errors
         else:
-            from accounts.turnkey_views import meeting_master, signed_quote
-            provider = meeting_master()
+            from accounts.release_recipients import live_market_enabled
+            from accounts.turnkey_views import quote_master, signed_quote
+            provider = quote_master(cleaned['city'])
             area = format(Decimal(cleaned['area']).quantize(Decimal('.01')), 'f')
             for package in TURNKEY_PACKAGES:
                 estimate = renovation_estimate(area, package['key'], rate_config)
@@ -95,6 +96,7 @@ def marketplace_home(request):
                 results.append({
                     **package,
                     'total': estimate['total'], 'quote_url': quote_url,
+                    'master_unavailable': live_market_enabled() and provider is None,
                     'price_per_m2': rate_config['rates'][package['key']],
                     'area': area,
                 })

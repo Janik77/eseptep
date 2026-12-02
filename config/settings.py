@@ -7,6 +7,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+import json
 import os
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -161,6 +162,26 @@ LOCAL_AI_BUDGET_PATH = os.getenv("LOCAL_AI_BUDGET_PATH", "")
 ESEPTEP_CLOSED_PILOT = os.getenv('ESEPTEP_CLOSED_PILOT', '0') == '1'
 # Prepared fixture offer may only run in an explicit local synthetic demo.
 ESEPTEP_GUIDED_DEMO = ESEPTEP_DEMO_MODE and not PRODUCTION and os.getenv('ESEPTEP_GUIDED_DEMO', '0') == '1'
+# Explicit owner-managed assignments. No request is broadcast or assigned to a
+# merely self-registered partner. Each city gets one named recipient per role.
+ESEPTEP_LIVE_MARKET = os.getenv('ESEPTEP_LIVE_MARKET', '0') == '1'
+if ESEPTEP_LIVE_MARKET and ESEPTEP_DEMO_MODE:
+    raise ImproperlyConfigured('Live market and demo mode are mutually exclusive.')
+
+def _market_routes(name):
+    try:
+        value = json.loads(os.getenv(name, '{}'))
+        if not isinstance(value, dict) or not all(
+            city.strip() and isinstance(username, str) and username.strip()
+            for city, username in value.items()
+        ):
+            raise ValueError
+    except (ValueError, TypeError) as exc:
+        raise ImproperlyConfigured(f'{name} must be a JSON object mapping cities to partner usernames.') from exc
+    return value
+
+ESEPTEP_LIVE_SUPPLIERS = _market_routes('ESEPTEP_LIVE_SUPPLIERS')
+ESEPTEP_LIVE_MASTERS = _market_routes('ESEPTEP_LIVE_MASTERS')
 ESEPTEP_PILOT_SUPPLIER_USERNAME = os.getenv('ESEPTEP_PILOT_SUPPLIER_USERNAME', '').strip()
 CONTRACT_DEMO_ENABLED = (not PRODUCTION or ESEPTEP_CLOSED_PILOT) and os.getenv('ESEPTEP_CONTRACT_DEMO_ENABLED', '0') == '1'
 CONTRACT_AI_ENABLED = CONTRACT_DEMO_ENABLED and os.getenv('ESEPTEP_CONTRACT_AI_ENABLED', '0') == '1'

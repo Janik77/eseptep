@@ -1,16 +1,12 @@
-{% extends 'base.html' %}{% block content %}
+{% extends 'base.html' %}{% load static eseptep_i18n %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}">{% endblock %}
+{% block content %}
 <section class="dashboard"><div class="dashboard-card">
 <h1>{% if LANGUAGE_CODE == 'kk' %}Сметаны жобаға сақтау{% else %}Сохранить смету в проект{% endif %}</h1>
+{% include 'accounts/whole_save_summary.html' with estimate_summary=source.snapshot %}
 {% if next_action == 'quote' %}<p>{% if LANGUAGE_CODE == 'kk' %}Келесі бетте дүкен мен сұраныс құрамын тексеріңіз. Әзірге ешкімге жіберілмейді.{% else %}На следующем экране проверьте магазин и состав запроса. Пока ничего не отправляется.{% endif %}</p>{% endif %}
-<form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next_action }}">
-{% if projects %}
-<label for="whole-project">{% if LANGUAGE_CODE == 'kk' %}Сіздің жобаңыз{% else %}Ваш проект{% endif %}</label>
-<select id="whole-project" name="project_id" required>{% for project in projects %}<option value="{{ project.pk }}">{{ project.title }}</option>{% endfor %}</select>
-<button class="btn btn--primary" type="submit">{% if LANGUAGE_CODE == 'kk' %}Жобаға сақтау{% else %}Сохранить в проект{% endif %}</button>
-{% else %}
-<p>{% if LANGUAGE_CODE == 'kk' %}Әзірге жоба жоқ. Осы есеп бойынша бір жоба жасай аласыз.{% else %}У вас ещё нет проекта. Создайте его из этого расчёта, не заполняя данные повторно.{% endif %}</p>
-<button class="btn btn--primary" type="submit" name="project_id" value="new">{% if LANGUAGE_CODE == 'kk' %}Жоба жасап, сақтау{% else %}Создать проект и сохранить{% endif %}</button>
-{% endif %}
-</form>
+{% include 'accounts/whole_project_forms.html' %}
+<details class="whole-save-items"><summary>{% if LANGUAGE_CODE == 'kk' %}Материалдар тізімі{% else %}Состав сметы{% endif %}</summary>
+{% include 'accounts/whole_lines.html' with lines=source.snapshot.procurement %}</details>
 <a href="{% url 'projects:whole_plan' source.upload_id %}">{% if LANGUAGE_CODE == 'kk' %}Есепке оралу{% else %}Вернуться к расчёту{% endif %}</a>
 </div></section>{% endblock %}

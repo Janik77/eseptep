@@ -7,6 +7,8 @@ from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
+from accounts.models import ClientProject, SavedWholeEstimate, UserProfile
+from accounts.save_context import floor_project, floor_result
 from .views import accessible_uploads
 from .models import WholePlanEstimate
 from .plan_views import current_analysis
@@ -17,6 +19,7 @@ from .whole_plan import initial_rooms, persist_estimate, FINISHES, EstimateChang
 @require_http_methods(['GET', 'POST'])
 def whole_plan(request, pk):
     upload = get_object_or_404(accessible_uploads(request), pk=pk)
+    project = floor_project(request)
     analysis = current_analysis(upload)
     estimates = WholePlanEstimate.objects.filter(upload=upload, snapshot__version=PARSER_VERSION)
     current_id = (upload.ai_summary or {}).get('whole_estimate_id')
@@ -30,7 +33,7 @@ def whole_plan(request, pk):
         if action == 'analyze':
             if estimate:
                 # Reopening/retrying analysis must not replace reviewed room edits.
-                return redirect('projects:whole_plan', pk=pk)
+                return floor_result(pk, project)
             try:
                 analysis = analysis or analyze(upload)
                 if analysis.status == 'completed' and analysis.rooms:
@@ -43,7 +46,7 @@ def whole_plan(request, pk):
             except PlanError as exc:
                 error = str(exc)
             if not error:
-                return redirect('projects:whole_plan', pk=pk)
+                return floor_result(pk, project)
         elif action == 'add_room':
             name = request.POST.get('name', '').strip()
             number = area(request.POST.get('area'))
@@ -65,7 +68,7 @@ def whole_plan(request, pk):
                 except EstimateChanged:
                     manual_error = 'Расчёт изменился. Откройте актуальную версию.' if not kk else 'Есеп өзгерді. Ағымдағы нұсқаны ашыңыз.'
                 else:
-                    return redirect('projects:whole_plan', pk=pk)
+                    return floor_result(pk, project)
         elif action in ('update', 'update_purchase', 'save', 'supplier_simulate'):
             if not estimate or str(estimate.pk) != request.POST.get('estimate_id'):
                 return HttpResponseBadRequest('Есеп өзгерді. Бетті жаңартыңыз.' if (get_language() or '').startswith('kk') else 'Расчёт уже изменился. Обновите страницу перед следующей правкой.')
@@ -139,7 +142,7 @@ def whole_plan(request, pk):
                 WholePlanEstimate.objects.filter(pk=estimate.pk, supplier_simulated_at__isnull=True).update(supplier_simulated_at=timezone.now())
             if action == 'save':
                 messages.success(request, 'Смета сохранена. Эта версия доступна в PDF.' if not (get_language() or '').startswith('kk') else 'Смета сақталды. Бұл нұсқа PDF форматында қолжетімді.')
-            return redirect('projects:whole_plan', pk=pk)
+            return floor_result(pk, project)
         else:
             return HttpResponseBadRequest('Unknown action.')
     if not estimate and analysis and analysis.status == 'completed' and analysis.rooms and not manual_error:
@@ -177,7 +180,12 @@ def whole_plan(request, pk):
                 room['shape'] = ROOM_SHAPES[room['index']]
     from .plan_access import plan_ai_state
     state = plan_ai_state(request.user)
+    client_role = getattr(getattr(request.user, 'profile', None), 'role', None) == UserProfile.Role.CLIENT
+    project_options = ClientProject.objects.filter(user=request.user) if client_role and not project else None
+    saved_copy = SavedWholeEstimate.objects.filter(project=project, source=estimate).first() if project and estimate else None
     return render(request, 'projects/whole_plan.html', {
+        'floor_project': project, 'project_options': project_options, 'can_save_floor': client_role, 'saved_floor_copy': saved_copy,
+        'save_open': request.GET.get('save') == '1',
         'upload': upload, 'analysis': analysis, 'estimate': estimate,
         'interactive_demo': interactive, 'snapshot': display_snapshot, 'error': error, 'manual_input': manual_input, 'manual_error': manual_error,
         'analysis_available': state in ('live', 'demo'),

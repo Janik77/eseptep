@@ -1,0 +1,10 @@
+.project-hub > *, .project-hub__summary > * { min-width: 0; }
+.project-hub h1, .project-hub h2, .project-hub p, .project-hub li { overflow-wrap: anywhere; }
+.project-hub__eyebrow { font-weight: 700; color: var(--muted, #59677a); margin-bottom: .5rem; }
+.project-hub__summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+.project-hub__plan { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+.project-hub__plan img { display: block; max-width: min(100%, 13rem); max-height: 9rem; object-fit: contain; }
+.project-hub__plan img[hidden] { display: none; }
+.project-hub [data-project-next] { max-width: 100%; white-space: normal; }
+.project-hub summary { cursor: pointer; font-weight: 700; }
+.project-hub details li { margin: .45rem 0; }

@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% load eseptep_i18n %}
 {% block content %}<section class="dashboard"><div class="dashboard-card">
-{% if recipient %}<a href="{% url 'accounts:dashboard_master' %}">{% if LANGUAGE_CODE == 'kk' %}Шебер кабинеті{% else %}Кабинет мастера{% endif %}</a>{% else %}<a href="{% url 'accounts:dashboard_client' %}">{% if LANGUAGE_CODE == 'kk' %}Клиент кабинеті{% else %}Кабинет клиента{% endif %}</a>{% endif %}
+{% if recipient %}<a href="{% url 'accounts:dashboard_master' %}">{% if LANGUAGE_CODE == 'kk' %}Шебер кабинеті{% else %}Кабинет мастера{% endif %}</a>{% else %}<a data-back-to-project href="{% url 'accounts:client_project' service_request.project_id %}">{% if LANGUAGE_CODE == 'kk' %}← Жобаға оралу{% else %}← Вернуться в проект{% endif %}</a>{% endif %}
 <h1>{% if LANGUAGE_CODE == 'kk' %}Толық жөндеу{% else %}Ремонт под ключ{% endif %} · #{{ service_request.pk }}</h1>
 <p>{{ snapshot.recipient }}</p>{% include "accounts/turnkey_summary.html" %}
 </div><div class="dashboard-card">
@@ -8,7 +8,7 @@
 <h2>{% if LANGUAGE_CODE == 'kk' %}Шебердің жауабы{% else %}Ответ мастера{% endif %}</h2>
 <p><strong>{{ snapshot.recipient }} · {% if LANGUAGE_CODE == 'kk' %}Бастапқы баға{% else %}Цена от{% endif %} {{ reply.price_from|money }} ₸</strong></p>
 <p>{{ reply.message|linebreaksbr }}</p>
-<p>{% if LANGUAGE_CODE == 'kk' %}Сынақ жауабы: бұл тапсырыс емес.{% else %}Тестовый ответ: это не заказ.{% endif %}</p>
+{% if demo_request %}<p>{% if LANGUAGE_CODE == 'kk' %}Сынақ жауабы: бұл тапсырыс емес.{% else %}Тестовый ответ: это не заказ.{% endif %}</p>{% endif %}
 {% elif recipient %}
 <h2>{% if LANGUAGE_CODE == 'kk' %}Клиентке ұсыныс{% else %}Предложение клиенту{% endif %}</h2>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}

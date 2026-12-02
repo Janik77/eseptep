@@ -65,3 +65,21 @@
 .whole-purchase-math dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .whole-purchase-options>small{flex-basis:100%}
 @media(max-width:600px){.whole-purchase .whole-materials li>strong{max-width:9rem}.whole-purchase-options>small{width:100%}}
+
+/* Stay with the estimate, including when the mobile keyboard opens. */
+.whole-inline-project { min-width: 0; flex: 1 1 auto; }
+.whole-inline-project > summary { cursor: pointer; list-style: none; }
+.whole-inline-project > summary::-webkit-details-marker { display: none; }
+.whole-inline-project[open] { flex-basis: 100%; }
+.whole-inline-project[open] > summary.btn { background: transparent; color: #234b78; border-color: #bfd0e1; }
+.whole-save-context { display: grid; gap: .25rem; margin: .65rem 0 1rem; overflow-wrap: anywhere; }
+.whole-save-form { display: grid; gap: .55rem; max-width: 30rem; margin-block: .75rem; }
+.whole-save-form input, .whole-save-form select { width: 100%; min-width: 0; box-sizing: border-box; font-size: 1rem; }
+.whole-save-form .btn { justify-self: start; }
+.whole-save-inline, .whole-save-inline .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.whole-new-project, .whole-save-items { margin: .65rem 0 1rem; }
+.whole-new-project summary, .whole-save-items summary { cursor: pointer; }
+@media (max-width: 600px) {
+  .whole-inline-project, .whole-save-inline { flex-basis: 100%; width: 100%; }
+  .whole-inline-project > summary, .whole-save-inline .btn, .whole-save-form .btn { width: 100%; }
+}

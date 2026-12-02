@@ -4,7 +4,7 @@
 {% if calculation.result_data.plan_source %}<aside class="notice"><strong>{% translate 'Подтверждённая площадь пола из плана' %}</strong><p>{{ calculation.result_data.plan_source.name }} · {{ calculation.result_data.plan_source.area }} м²</p></aside>{% endif %}
 <section class="dashboard saved-estimate">
   <div class="dashboard-card">
-    <a class="back-link" href="{% url 'accounts:dashboard_client' %}">{% translate '← Кабинет клиента' %}</a>
+    <a data-back-to-project href="{% url 'accounts:client_project' calculation.project_id %}">{% if LANGUAGE_CODE == 'kk' %}← Жобаға оралу{% else %}← Вернуться в проект{% endif %}</a>
     <h1>{{ title }}</h1><p><a class="btn btn--secondary" href="{% url 'calculators:saved_pdf' calculation.pk %}">{% translate 'Скачать PDF' %}</a></p>
     <p>{% translate 'Сохранённая смета ·' %} {{ calculation.created_at|date:'d.m.Y H:i' }}</p>
     <p>{% translate 'Проект:' %} <b>{{ calculation.project.title }}</b>{% if variant_label %} {% translate '· Вариант:' %} <b>{{ variant_label }}</b>{% endif %}</p>

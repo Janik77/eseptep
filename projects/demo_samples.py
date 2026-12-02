@@ -11,6 +11,7 @@ from .models import ProjectUpload, PlanAnalysis
 from .floor_workspace import DEMO_KEY, DEMO_ROOMS, demo_source
 from .plan_analysis import analysis_identity, area
 
+from accounts.save_context import floor_project, floor_result
 from .views import accessible_uploads
 
 SAMPLES={'clear':'apartment-explication.pdf','unreadable':'apartment-unreadable-area.pdf',
@@ -32,6 +33,7 @@ def choose_sample(request):
 
 
 def open_sample(request, key, *, only_catalog=False):
+    project = floor_project(request)
     sample = next((item for item in _catalog() if item['key'] == key), None)
     if key == DEMO_KEY:
         sample = {'ground_truth': DEMO_ROOMS}
@@ -56,5 +58,5 @@ def open_sample(request, key, *, only_catalog=False):
         identity = analysis_identity(f'demo-sample:{upload.pk}', raw)
         PlanAnalysis.objects.get_or_create(identity=identity, defaults={
             'upload': upload, 'status': 'completed', 'model': 'offline-fixture', 'rooms': rooms})
-        return redirect('projects:whole_plan', pk=upload.pk)
+        return floor_result(upload.pk, project)
     return redirect('projects:plan_review',pk=upload.pk)

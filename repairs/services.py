@@ -6,6 +6,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.db.models import F
@@ -149,9 +150,17 @@ def normalized_lines(rows):
         name = row.get('name') or row.get('title')
         if not isinstance(name, str) or not name.strip():
             raise InvalidAction
+        split = {}
+        if row.get('backorder_on'):
+            day = date.fromisoformat(row['backorder_on']).isoformat()
+            on_hand = number(row.get('stock_now'), QUANTITY_MAX, 4)
+            backorder = number(row.get('backorder_quantity'), QUANTITY_MAX, 4)
+            if not backorder or on_hand + backorder != qty:
+                raise InvalidAction
+            split = {'stock_now': str(on_hand), 'backorder_quantity': str(backorder), 'backorder_on': day}
         out.append({'id': ident, 'name': name[:255],
                     'unit': str(row.get('purchase_unit') or row.get('unit', ''))[:30],
-                    'quantity': str(qty), 'unit_price': str(price)})
+                    'quantity': str(qty), 'unit_price': str(price), **split})
     return out
 
 
@@ -163,8 +172,13 @@ def line_total(lines):
 def offer_rows(repair):
     identity = {'request__project': repair.project, 'request__client_id': repair.project.user_id,
                 'request__status__in': OPEN}
+    if settings.ESEPTEP_LIVE_MARKET:
+        supplier_mode = {'request__request_snapshot__demo': False}
+        master_mode = {'request__request_snapshot__schema': 'turnkey-live-v1'}
+    else:
+        supplier_mode = master_mode = {}
     if not repair.agreements.filter(kind='materials').exists():
-        candidates = WholeSupplierOffer.objects.filter(**identity, request__request_type='supplier',
+        candidates = WholeSupplierOffer.objects.filter(**identity, **supplier_mode, request__request_type='supplier',
             request__target_supplier_id=F('supplier_id'), request__whole_estimate__project=repair.project,
             supplier__is_active=True, supplier__user__is_active=True,
             supplier__user__profile__role='supplier').select_related('supplier', 'request').order_by('-pk')[:30]
@@ -174,14 +188,16 @@ def offer_rows(repair):
                 total = number(row.snapshot['total'], MONEY_MAX)
                 if total != line_total(lines):
                     continue
-            except (KeyError, TypeError, InvalidAction):
+            except (KeyError, TypeError, ValueError):
                 continue
+            final_date = max([row.snapshot.get('delivery_date') or '',
+                              *(line['backorder_on'] for line in lines if line.get('backorder_on'))])
             yield {'kind': 'materials', 'id': row.pk, 'provider': row.supplier.company_name,
                    'partner': row.supplier.user_id, 'request': row.request_id, 'total': str(total),
                    'lines': lines, 'description': str(row.snapshot.get('message') or '')[:2000],
-                   **({'delivery_date': row.snapshot['delivery_date']} if row.snapshot.get('delivery_date') else {})}
+                   **({'delivery_date': final_date} if final_date else {})}
     if not repair.agreements.filter(kind='works').exists():
-        candidates = MasterResponse.objects.filter(**identity,
+        candidates = MasterResponse.objects.filter(**identity, **master_mode,
             request__request_type__in=('master', 'full_repair'), request__target_master_id=F('master_id'),
             master__user__is_active=True, master__user__profile__role='master', status='pending').select_related('master', 'request').order_by('-pk')[:30]
         for row in candidates:
