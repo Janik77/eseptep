@@ -34,9 +34,13 @@ try{
    if(language==='kk')assert.match(await page.locator('#room-0 summary').innerText(),/Қонақ бөлме/);
    await shot(page,`result-${language}-${width}`);
    const select=page.locator('#finish-0');await select.focus();await page.waitForTimeout(300);
-   const y=await page.evaluate(()=>scrollY);const original=await select.inputValue();
+   // Playwright can scroll a partially visible native select before it dispatches change.
+   // Measure the actual viewport at the foreground action, before the AJAX handler.
+   await select.evaluate(el=>el.addEventListener('change',()=>{window.qaScrollAtChange=scrollY;},{once:true}));
+   const original=await select.inputValue();
    const alternate=original==='tile'?'laminate':'tile';await change(page,alternate);
-   assert(Math.abs(await page.evaluate(()=>scrollY)-y)<=3,'Autosave must preserve scroll');
+   const scroll=await page.evaluate(()=>({before:window.qaScrollAtChange,after:scrollY}));
+   assert(Number.isFinite(scroll.before)&&Math.abs(scroll.after-scroll.before)<=3,'Autosave must preserve scroll: '+JSON.stringify(scroll));
    await page.waitForTimeout(700);await shot(page,`changed-${language}-${width}`);
    await change(page,original);
    // Deliberate local transport failure: server never receives this POST; old result must remain.
