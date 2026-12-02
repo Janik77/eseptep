@@ -24,7 +24,16 @@ try{
    assert.equal(await page.locator('.whole-room').count(),5);
    assert.match(await page.locator('.whole-facts').innerText(),/5.*72\s*м²/);
    assert.match(await page.locator('.whole-price-caption').innerText(),language==='ru'?/Сумма по известным ценам/:/Бағасы белгілі/);
-   if(width===390){const positions=await page.locator('.whole-actions a').evaluateAll(xs=>xs.map(x=>getComputedStyle(x).position));assert.equal(positions[0],'fixed');assert.equal(positions.filter(x=>x==='fixed').length,1);}
+   const actions=page.locator('.whole-actions');
+   const offer=actions.locator('[data-request-offer]');
+   await offer.waitFor();
+   assert.equal(await offer.count(),1,'The legacy supplier fixture must have one offer action');
+   if(width===390){
+    const fixed=await actions.locator('a, button, summary').evaluateAll(xs=>xs.filter(x=>getComputedStyle(x).position==='fixed').map(x=>x.hasAttribute('data-request-offer')));
+    assert.deepEqual(fixed,[true],'Only the legacy offer action should be fixed on mobile');
+    const box=await offer.boundingBox();
+    assert(box&&box.width>0&&box.y>=0&&box.y+box.height<=900,'Offer action remains inside the mobile viewport');
+   }
 
    assert.match((await page.locator('.whole-price').innerText()).replace(/\s/g,''),/61200₸/);
    assert.match(await page.locator('.whole-summary .whole-muted').innerText(),/7/);
