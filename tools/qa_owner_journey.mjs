@@ -73,12 +73,22 @@ async function login(page, account) {
   const form = page.locator('form.auth-form');
   await form.locator('[name=username]').fill(account.username);
   await form.locator('[name=password]').fill(account.password);
-  await form.locator('button[type=submit]').click();
+  await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/accounts/login/'),
+    form.locator('button[type=submit]').click(),
+  ]);
 }
 async function switchLanguage(page) {
   if (language === 'ru') return;
-  await page.locator('[data-language-form] button[value=kk]').click();
-  await page.waitForFunction(() => document.documentElement.lang === 'kk');
+  // Called only on the home page or a blank login form. The language POST
+  // redirects back to the same URL; wait for the new document, not the URL.
+  const [response] = await Promise.all([
+    page.waitForNavigation({waitUntil: 'load'}),
+    page.locator('[data-language-form] button[value=kk]').click(),
+  ]);
+  assert(response?.ok(), 'switching to KK must load a fresh document');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'kk');
 }
 const body = page => page.locator('body');
 const chooseProject = page => page.locator('#whole-project');

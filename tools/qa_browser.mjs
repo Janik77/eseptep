@@ -38,6 +38,8 @@ try {
       await switchLanguage(page,lang);
       const cards=page.locator('.direction-card');
       assert.equal(await cards.count(),3);
+      assert.deepEqual(await cards.locator('a').evaluateAll(links=>links.map(link=>new URL(link.href).pathname)),
+        ['/calculators/', '/projects/upload/', '/marketplace/']);
       await shot(page,`home-${lang}-${width}`);
       if(width===1440) for(const card of await cards.all()) {
         const box=await card.boundingBox(); assert(box && box.y+box.height<=900, `all three paths above fold (${lang}): ${JSON.stringify(box)}`);
@@ -187,7 +189,8 @@ try {
   evidence.checks.push('upload valid synthetic image, estimate parameters, preview and authorized reopen');
   for(const lang of ['ru','kk']) {
     await page.goto(base); await switchLanguage(page,lang);
-    await page.locator('.direction-card').nth(1).locator('a').click();
+    await page.locator('.direction-card a[href="/marketplace/"]').click();
+    await page.waitForURL(url=>url.pathname==='/marketplace/');
     await page.locator('.turnkey-form [name=area]').fill('36.5');
     await page.locator('.turnkey-form button[type=submit]').click();
     assert.equal(await page.locator('details.turnkey-card').count(),3);
