@@ -164,11 +164,13 @@ try {
   page.on('request', req=>{if(req.method()==='POST'&&req.url().includes('/projects/upload/')) uploadPosts.push(req.url());});
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==','base64');
   await page.locator('[type=file]').setInputFiles({name:'synthetic-plan.png',mimeType:'image/png',buffer:png});
-  await page.locator('[name=comment]').fill('Synthetic draft Ә Ғ Қ Ң Ө Ұ Ү Һ І');
+  assert.equal(await page.locator('#own-plan [data-file-name]').innerText(), 'synthetic-plan.png');
   await page.locator(languageForm).locator('button[value=kk]').click();
   await page.waitForFunction(()=>document.documentElement.lang==='kk');
   assert.equal(await page.locator('[type=file]').evaluate(el=>el.files[0]?.name),'synthetic-plan.png');
-  assert.equal(await page.locator('[name=comment]').inputValue(),'Synthetic draft Ә Ғ Қ Ң Ө Ұ Ү Һ І');
+  await page.waitForFunction(()=>document.querySelector('#own-plan [data-file-picker]')?.dataset.hasFile!==undefined);
+  assert.equal(await page.locator('#own-plan [data-file-name]').innerText(),'synthetic-plan.png');
+  assert.equal(await page.locator('#own-plan [type=file]').getAttribute('aria-label'),'Басқа файл таңдау');
   assert.equal(uploadPosts.length,0,'language switch did not upload');
   await page.locator('.project-upload-form button[type=submit]').click();
   await page.waitForURL(/\/projects\/\d+\/whole\//);

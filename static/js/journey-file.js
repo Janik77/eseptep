@@ -1,6 +1,8 @@
 /* Keep the real multipart input in the tab order and submission. */
 (() => {
-  document.querySelectorAll('[data-file-picker]').forEach(root => {
+  // A language change preserves the live FileList node but replaces its surrounding markup.
+  const bindings = new WeakMap();
+  const initialize = () => document.querySelectorAll('[data-file-picker]').forEach(root => {
     const input = root.querySelector('input[type=file]');
     const zone = root.querySelector('.journey-file__zone');
     const chosen = root.querySelector('[data-file-chosen]');
@@ -9,6 +11,13 @@
     const status = root.querySelector('[data-file-status]');
     const error = root.querySelector('[data-file-error]');
     if (!input || !zone || !chosen || !name || !remove || !status || !error) return;
+
+    const previous = bindings.get(input);
+    if (previous?.root === root) return;
+    previous?.controller.abort();
+    const controller = new AbortController();
+    const options = {signal: controller.signal};
+    bindings.set(input, {root, controller});
 
     const append = (...ids) => [...new Set(ids.filter(id => id && document.getElementById(id)))].join(' ');
     const describedBy = append(...(input.getAttribute('aria-describedby') || '').split(' '),
@@ -34,13 +43,13 @@
     input.addEventListener('change', () => {
       setDropError('');
       display();
-    });
+    }, options);
     remove.addEventListener('click', () => {
       input.value = '';
       input.dispatchEvent(new Event('change', {bubbles: true}));
       display(root.dataset.removed);
       input.focus();
-    });
+    }, options);
     let nesting = 0;
     const isFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
     zone.addEventListener('dragenter', e => {
@@ -48,18 +57,18 @@
       e.preventDefault();
       ++nesting;
       root.dataset.drag = 'true';
-    });
+    }, options);
     zone.addEventListener('dragover', e => {
       if (!isFiles(e)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       root.dataset.drag = 'true';
-    });
+    }, options);
     zone.addEventListener('dragleave', e => {
       if (!isFiles(e)) return;
       nesting = Math.max(0, nesting - 1);
       if (!nesting) delete root.dataset.drag;
-    });
+    }, options);
     zone.addEventListener('drop', e => {
       if (!isFiles(e)) return;
       e.preventDefault();
@@ -70,8 +79,10 @@
       input.files = files;
       input.dispatchEvent(new Event('change', {bubbles: true}));
       input.focus({preventScroll: true});
-    });
-    window.addEventListener('pageshow', () => { delete root.dataset.drag; display(); });
+    }, options);
+    window.addEventListener('pageshow', () => { delete root.dataset.drag; display(); }, options);
     display();
   });
+  initialize();
+  document.addEventListener('DOMContentLoaded', initialize);
 })();
