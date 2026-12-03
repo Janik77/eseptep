@@ -82,11 +82,23 @@
     normal.querySelectorAll('[role=status]').forEach(x => x.hidden = false);
   });
   document.addEventListener('click', event => {
-    if (busy && event.target.closest('#whole-result a')) event.preventDefault();
+    if (busy && event.target.closest('#whole-result a')) { event.preventDefault(); return; }
+    const jump = event.target.closest('[data-open-purchase]');
+    const purchase = jump && document.getElementById('purchase');
+    if (!purchase || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    purchase.open = true;
+    if (location.hash !== '#purchase') history.pushState(history.state, '', '#purchase');
+    purchase.querySelector('summary')?.focus({preventScroll:true});
+    purchase.scrollIntoView({block:'start', behavior:'instant'});
   });
   window.addEventListener('pageshow', () => {
     document.querySelectorAll('[data-whole-submit]').forEach(form => { delete form.dataset.busy; form.querySelectorAll('button').forEach(x => x.disabled = false); });
     enhance();
+    if (location.hash === '#purchase') {
+      const purchase = document.getElementById('purchase');
+      if (purchase) purchase.open = true;
+    }
   });
   enhance();
 })();

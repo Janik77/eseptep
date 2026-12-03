@@ -204,8 +204,16 @@ try {
   await has(page.locator('.whole-facts'), /5.*72\s*м²/);
   assert.equal(await page.locator('.whole-room').count(), 5);
   await shot(page, 'floor-result');
+  const jump = page.locator('[data-open-purchase]');
+  assert.match(await jump.innerText(), /11/);
+  if (width === 390) await jump.tap(); else await jump.click();
+  assert.equal(await page.locator('#purchase').getAttribute('open'), '');
+  assert.equal(await page.locator('#purchase > summary').evaluate(el=>el===document.activeElement), true);
+  assert.equal(await page.locator('#purchase .whole-materials li').count(), 11);
   const formula = page.locator('[data-procurement-example]');
-  if (!(await formula.isVisible())) await page.locator('#purchase > summary').click();
+  assert.equal(await formula.isVisible(), false);
+  assert.match(await page.locator('#package-explanation > summary').innerText(), /32/);
+  await page.locator('#package-explanation > summary').click();
   await formula.waitFor();
   const formulaText = (await formula.innerText()).replace(/\s+/g,' ');
   for (const word of language === 'ru' ? [/площад/i,/запас/i,/упаков|упак\./i,/цен[аыу]|₸/i,/=/i] :
