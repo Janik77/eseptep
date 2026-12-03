@@ -1,4 +1,5 @@
 {% extends 'base.html' %}{% load static eseptep_i18n repair_access %}
+{% block body_class %}journey journey--project{% endblock %}
 {% block title %}{{ project.title }} — ESEPTEP{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/project-hub.css' %}">{% endblock %}
 {% block breadcrumbs %}<nav aria-label="{% if LANGUAGE_CODE == 'kk' %}Бет жолы{% else %}Путь к странице{% endif %}" class="breadcrumbs"><a href="{% url 'accounts:dashboard_client' %}">{% if LANGUAGE_CODE == 'kk' %}Менің жобаларым{% else %}Мои проекты{% endif %}</a><span aria-hidden="true">›</span><b>{{ project.title }}</b></nav>{% endblock %}

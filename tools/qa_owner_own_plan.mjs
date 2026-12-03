@@ -37,6 +37,17 @@ try {
   const file=page.locator('#own-plan input[type=file]');
   const submit=page.locator('#own-plan button[type=submit]');
   await screenshot('own-plan-start');
+  const picker = page.locator('#own-plan [data-file-picker]');
+  assert.equal(await picker.getAttribute('data-enhanced'), 'true');
+  await file.focus();
+  assert.equal(await picker.locator('.journey-file__zone').evaluate(el=>getComputedStyle(el).outlineStyle), 'solid');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+  await chooser.setFiles('repairs/fixtures/ESEPTEP_plan_demo_40m2.pdf');
+  assert.equal(await picker.locator('[data-file-name]').innerText(), 'ESEPTEP_plan_demo_40m2.pdf');
+  await screenshot('own-plan-picked','#own-plan');
+  await picker.locator('[data-file-remove]').tap();
+  assert.equal(await file.evaluate(el=>el.files.length), 0);
+  assert.equal(await file.evaluate(el=>el===document.activeElement), true);
   await file.setInputFiles({name:'damaged.png',mimeType:'image/png',buffer:Buffer.from('not a PNG')});
   await submit.click();
   await page.locator('#own-plan .errorlist, #plan-file-selection-error').filter({visible:true}).first().waitFor();

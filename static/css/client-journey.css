@@ -1,0 +1,185 @@
+/* Shared customer route: task cards, one next action and compact totals.
+   Scoped to .journey pages; back office and default templates retain their styles. */
+.journey {
+    --j-page: #f7f8f4;
+    --j-surface: #fff;
+    --j-ink: #172a29;
+    --j-muted: #465b57;
+    --j-border: #cbd7cd;
+    --j-primary: #135a4b;
+    --j-primary-hover: #0b473c;
+    --j-tint: #eaf3ed;
+    --j-focus: #19745c;
+    --j-danger: #a03025;
+    --j-radius: 16px;
+    background: var(--j-page);
+    color: var(--j-ink);
+}
+.journey .site-header { background: var(--j-page); border-color: var(--j-border); }
+.journey .brand__mark { background: var(--j-primary); }
+.journey .site-nav__account, .journey .language-switch button[aria-current=true] { color: var(--j-primary); }
+.journey main :where(h1,h2,h3) { color: var(--j-ink); text-wrap: pretty; }
+.journey main :where(p,small) { color: var(--j-muted); }
+.journey main :where(a:not(.btn)) { color: var(--j-primary); text-underline-offset: .2em; }
+.journey .btn {
+    min-height: 44px; min-width: 44px; max-width: 100%;
+    padding: .56rem .9rem; border-radius: 9px; box-shadow: none;
+    justify-content: center; align-items: center; gap: .5rem;
+    font-size: .875rem; font-weight: 650; line-height: 1.35;
+    white-space: normal; text-align: center; overflow-wrap: anywhere;
+}
+.journey .btn--primary { background: var(--j-primary); border-color: var(--j-primary); color: white; }
+.journey .btn--primary:hover:not(:disabled), .journey .btn--primary:active:not(:disabled) { background: var(--j-primary-hover); border-color: var(--j-primary-hover); }
+.journey .btn--secondary { border-color: #aabdb0; background: var(--j-surface); color: var(--j-ink); }
+.journey .btn--secondary:hover:not(:disabled), .journey .btn--secondary:active:not(:disabled) { background: var(--j-tint); border-color: var(--j-primary); }
+.journey .btn:disabled { cursor: not-allowed; background: #e6eee8; color: #53665f; border-color: var(--j-border); }
+.journey main :focus-visible, .journey #whole-result :focus-visible { outline: 3px solid var(--j-focus); outline-offset: 3px; }
+.journey main :where(section,form,details)[id] { scroll-margin-top: 1rem; }
+.journey main :where(.whole-error,.form-error,.errorlist,.journey-file__error) { color: var(--j-danger); }
+.journey :where(.page-hero--compact,.whole-hero) { padding-top: clamp(1.3rem, 4vw, 3rem); }
+.journey :where(.page-hero h1,.whole-hero h1) { font-size: clamp(1.8rem,3.3vw,2.75rem); line-height: 1.12; margin-block: .25em; }
+
+/* Three equally available tasks, one rhythm. */
+.journey--home .planning-intro {
+    max-width: none;
+    display: grid; grid-template-columns: minmax(0,1.8fr) minmax(0,1fr); align-items: center; gap: 2rem;
+    padding: clamp(1.4rem,4vw,3.35rem); margin: clamp(1rem,4vw,2.4rem) 0 1.5rem;
+    background: var(--j-tint); border: 1px solid var(--j-border); border-radius: var(--j-radius);
+}
+.journey--home .planning-intro h1 { font-size: clamp(2rem,5vw,3.65rem); line-height: 1.02; max-width: 16ch; }
+.journey--home .planning-intro p:last-child { max-width: 45ch; font-size: clamp(.94rem,1.9vw,1.125rem); }
+.journey-home-paper {
+    background: linear-gradient(90deg, #52866b25 1px, transparent 1px), linear-gradient(#52866b25 1px, transparent 1px);
+    background-size: 16px 16px;
+    display: grid; place-items: center; min-height: 190px; border-radius: 10px;
+}
+.journey-home-paper img { width: min(70%,215px); height: auto; padding: .85rem; border: 1px solid var(--j-border); border-radius: 8px; background: white; box-shadow: 0 12px 25px #355c411c; transform: rotate(-5deg); }
+.journey--home .direction-grid { gap: .85rem; }
+.journey--home .direction-card { border-color: var(--j-border); border-radius: var(--j-radius); padding: clamp(.95rem,2.2vw,1.4rem); }
+.journey--home .direction-card:focus-within { border-color: var(--j-primary); }
+.journey--home .direction-card .direction-icon { align-items: center; justify-content: center; border-radius: 10px; color: var(--j-primary); background: var(--j-tint); width: 42px; height: 42px; margin-bottom: .7rem; }
+.journey--home .direction-card .direction-icon svg { width: 23px; height: 23px; }
+.journey--home .direction-card h2 { margin: 0 0 .35rem; font-size: 1.21rem; }
+.journey--home .direction-card p { margin: 0 0 .8rem; line-height: 1.52; }
+.journey--home .direction-card a.btn {
+    align-self: flex-start; color: var(--j-primary); background: var(--j-surface); border-color: #aabdb0; padding-inline: .72rem;
+}
+.journey--home .direction-card a.btn:hover, .journey--home .direction-card a.btn:active { background: var(--j-tint); border-color: var(--j-primary); }
+.journey--home .home-help { gap: 1.4rem; margin-top: 1.4rem; padding: 1.1rem 0; }
+
+/* Plan entry: the input and the live/disabled disclosure come before extras. */
+.journey-plan-links { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: .9rem; }
+.journey--upload .project-upload-layout, .journey--turnkey .turnkey-layout { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap: 1rem; align-items: start; margin: 0; }
+.journey--upload .project-upload-form, .journey--turnkey .turnkey-form,
+.journey--upload .floor-trial, .journey--upload .project-demo-note {
+    background: var(--j-surface); border: 1px solid var(--j-border); border-radius: var(--j-radius); box-shadow: none;
+    padding: clamp(.95rem,2.25vw,1.6rem); margin: 0;
+}
+.journey--upload .project-upload-form { display: grid; gap: .75rem; min-width: 0; }
+.journey--upload .project-upload-form > .btn { justify-self: start; }
+.journey--upload .project-upload-form h2 { margin: 0; font-size: 1.3rem; }
+.journey--upload .journey-state { margin: 0; font-size: .875rem; border: 0; border-inline-start: 3px solid #8ba99a; background: #eef4ef; border-radius: 4px 9px 9px 4px; padding: .65rem .75rem; line-height: 1.5; }
+.journey--upload .journey-state--live { border-inline-start-color: var(--j-primary); }
+.journey--upload .journey-state strong { color: var(--j-ink); }
+.journey-upload-requirements, .journey-upload-comment { font-size: .875rem; }
+.journey-upload-requirements summary, .journey-upload-comment summary { color: var(--j-primary); cursor: pointer; min-height: 36px; padding: .4rem 0; }
+.journey-upload-requirements p { margin: .2rem 0 .35rem; }
+.journey--upload .journey-upload-comment textarea { width: 100%; min-height: 5rem; margin-top: .3rem; resize: vertical; }
+.journey--upload .journey-plan-rail { display: grid; gap: .75rem; min-width: 0; }
+.journey--upload .floor-trial { display: grid; grid-template-columns: auto minmax(0,1fr); gap: .75rem; align-items: start; }
+.journey--upload .floor-trial img { width: clamp(56px,8vw,112px); }
+.journey--upload .floor-trial h2 { font-size: clamp(1rem,2vw,1.25rem); margin: .2rem 0 .55rem; }
+.journey--upload .floor-trial .btn { width: auto; text-align: start; }
+.journey--upload .project-demo-note h2 { margin: 0 0 .35rem; font-size: 1rem; }
+.journey--upload .project-demo-note p { margin: .35rem 0; font-size: .875rem; }
+.journey--upload .project-demo-note .auth-soft-cta { margin-top: .55rem; }
+.journey--upload .typical-plans { margin-top: .85rem; border-color: var(--j-border); border-radius: var(--j-radius); }
+.journey--upload .typical-plans > summary { min-height: 44px; }
+.journey--upload .typical-card { border-color: var(--j-border); border-radius: 10px; }
+.journey--upload .typical-card .btn { width: auto; }
+.journey--upload .typical-card img { max-height: 175px; object-fit: contain; }
+
+/* Real native input, no click forwarding and a usable no-JS button. */
+.journey-file { min-width: 0; margin: .15rem 0; }
+.journey-file__zone {
+    position: relative; display: flex !important; align-items: center; gap: .8rem;
+    min-width: 0; min-height: 90px; padding: clamp(.6rem,2vw,1.05rem); margin: 0 !important;
+    border: 1px dashed #779b87; border-radius: 12px; background: #f6faf6;
+}
+.journey-file__content { display: flex; flex-wrap: wrap; gap: .3rem .65rem; align-items: center; min-width: 0; color: var(--j-ink); }
+.journey-file__icon {
+    color: var(--j-primary); background: var(--j-tint); border-radius: 10px;
+    display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px;
+}
+.journey-file__icon svg { display: block; width: 22px; height: 22px; }
+.journey-file__format { flex-basis: 100%; color: var(--j-muted); font-size: .78rem; overflow-wrap: anywhere; }
+.journey-file__drag, .journey-file__replace, .journey-file__pick { display: none; }
+.journey-file__zone input[type=file] { min-width: 0; font: inherit; }
+.journey-file__zone input::file-selector-button { min-height: 40px; font: inherit; border: 1px solid #aabdb0; border-radius: 7px; color: var(--j-primary); background: #fff; }
+.journey-file[data-enhanced] .journey-file__zone { cursor: pointer; }
+.journey-file[data-enhanced] .journey-file__zone input[type=file] {
+    position: absolute; inset: 0; height: 100%; width: 100%; margin: 0;
+    padding: 0; opacity: 0; cursor: pointer;
+}
+.journey-file[data-enhanced] .journey-file__pick, .journey-file[data-has-file] .journey-file__replace { display: inline; font-weight: 750; color: var(--j-primary); }
+.journey-file[data-has-file] .journey-file__pick { display: none; }
+.journey-file[data-enhanced] .journey-file__zone:hover, .journey-file[data-drag] .journey-file__zone { background: #e1f0e7; border-color: var(--j-primary); }
+.journey-file__zone:focus-within { outline: 3px solid var(--j-focus); outline-offset: 3px; }
+.journey-file__zone:has([aria-invalid=true]), .journey-file:has([data-file-error]:not([hidden])) .journey-file__zone { border-color: var(--j-danger); background: #fdf4f1; }
+.journey-file__selected:not([hidden]) { display: flex; gap: .6rem; align-items: center; justify-content: space-between; padding: .3rem .15rem .05rem; }
+.journey-file__selected > span { min-width: 0; overflow-wrap: anywhere; font-size: .875rem; }
+.journey-file__error { margin: .3rem 0 0; }
+@media (hover:hover) and (pointer:fine) {
+    .journey-file[data-enhanced] .journey-file__drag { display: inline; color: var(--j-muted); font-size: .85rem; }
+}
+
+/* Finance and project pages: remain readable with a long procurement list. */
+.journey--estimate .whole-summary {
+    display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); align-items: start;
+    gap: .85rem 1.2rem; margin: .75rem 0; padding: clamp(.85rem,2vw,1.35rem);
+    background: var(--j-tint); border: 1px solid var(--j-border); border-radius: var(--j-radius);
+}
+.journey--estimate .whole-price { color: var(--j-ink); font-size: clamp(1.45rem,3vw,2.15rem); line-height:1.18; margin: .3rem 0; }
+.journey--estimate .whole-summary-note { max-width: none; margin: 0; }
+.journey--estimate .whole-actions--guided { display: flex; flex-wrap: wrap; gap: .55rem; align-items: flex-start; }
+.journey--estimate .whole-actions--guided > .btn, .journey--estimate .whole-save-inline .btn, .journey--estimate .whole-save-form .btn, .journey--estimate .whole-inline-project > summary, .journey--project .whole-stage .btn { width: fit-content; max-width:100%; }
+.journey--estimate .whole-inline-project, .journey--estimate .whole-save-inline { flex-basis: auto; width: auto; max-width: 100%; }
+.journey--estimate .whole-inline-project[open] { flex-basis: 100%; padding: .7rem; background: var(--j-surface); border: 1px solid var(--j-border); border-radius: 12px; }
+.journey--estimate .whole-purchase, .journey--estimate .whole-room, .journey--estimate .whole-drawing, .journey--estimate .whole-empty,
+.journey--project .whole-stage, .journey--project #saved-estimate, .journey--offer .dashboard-card,
+.journey--contract .contract-hero, .journey--contract .contract-card { border-color: var(--j-border); border-radius: var(--j-radius); box-shadow: none; }
+.journey--estimate .whole-purchase > summary, .journey--estimate .whole-drawing > summary { min-height: 44px; align-items: center; color: var(--j-primary); }
+.journey--estimate .whole-drawing > summary { padding-top: .62rem; }
+.journey--estimate .whole-drawing img { margin-top: .4rem; }
+.journey--estimate .whole-materials li { padding-block: .62rem; border-color: var(--j-border); }
+.journey--estimate .whole-materials li strong { font-variant-numeric: tabular-nums; }
+.journey--contract .repair-form > .btn { align-self: start; justify-self: start; width: fit-content; max-width: 100%; }
+.journey--turnkey .turnkey-note, .journey--turnkey .turnkey-card { border: 1px solid var(--j-border); border-radius: var(--j-radius); }
+.journey--turnkey .turnkey-note { padding: clamp(.85rem,2vw,1.35rem); background: var(--j-tint); }
+.journey--turnkey .turnkey-note p { margin: .3rem 0 0; }
+.journey--turnkey .turnkey-form .btn { justify-self: start; align-self: end; }
+.journey--turnkey .hero__badge { color: var(--j-primary); background: var(--j-tint); }
+@media (max-width: 720px) {
+    .journey--home .planning-intro { display: block; margin: .9rem 0 .65rem; }
+    .journey-home-paper { display: none; }
+    .journey--home .direction-grid { grid-template-columns: 1fr; gap: .55rem; }
+    .journey--home .direction-card { display: grid; grid-template-columns: 38px minmax(0,1fr); column-gap: .7rem; padding: .75rem .85rem; }
+    .journey--home .direction-card .direction-icon { grid-row: 1 / 4; width: 38px; height: 38px; }
+    .journey--home .direction-card h2, .journey--home .direction-card p, .journey--home .direction-card a { grid-column: 2; }
+    .journey--home .direction-card a.btn { justify-self: start; }
+    .journey--home .home-help { grid-template-columns: 1fr; }
+    .journey--upload .project-upload-layout, .journey--turnkey .turnkey-layout { grid-template-columns: minmax(0,1fr); }
+    .journey--estimate .whole-summary { grid-template-columns: minmax(0,1fr); }
+    .journey--estimate .whole-hero .whole-facts { margin-bottom: .65rem; }
+    .journey-file__zone:not(:has(input[aria-label])) { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion:reduce) {
+    .journey :where(.btn,.direction-card,.journey-file__zone) { transform: none; transition: none; animation: none; }
+}
+
+.journey--project .project-hub > .dashboard-card, .journey--catalog .work-card, .journey--calculator :is(.calc-form--panel,.result-card--panel) { border-color: var(--j-border); border-radius: var(--j-radius); box-shadow: none; }
+.journey--project .project-hub > header.dashboard-card, .journey--calculator .summary-card--compact { background: var(--j-tint); }
+.journey--project .project-hub > section .btn { width: fit-content; max-width: 100%; }
+.journey--catalog .work-card:hover, .journey--catalog .work-card:focus-visible { border-color: var(--j-primary); }
+.journey--catalog .work-card__icon, .journey--catalog .work-card__cta { color: var(--j-primary); }
+.journey--catalog .catalog-filters button.is-active { border-color: var(--j-primary); color: var(--j-primary); background: var(--j-tint); }

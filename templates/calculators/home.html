@@ -1,4 +1,5 @@
 {% extends 'base.html' %}{% load static i18n %}
+{% block body_class %}journey journey--catalog{% endblock %}
 {% block title %}{% translate 'Калькуляторы ремонта — ESEPTEP' %}{% endblock %}
 {% block extra_js %}<script src="{% static 'js/catalog.js' %}" defer></script>{% endblock %}
 {% block breadcrumbs %}<nav class="breadcrumbs" aria-label="{% translate 'Хлебные крошки' %}"><a href="{% url 'core:home' %}">{% translate 'Главная' %}</a><span aria-hidden="true">/</span><b>{% translate 'Калькуляторы' %}</b></nav>{% endblock %}

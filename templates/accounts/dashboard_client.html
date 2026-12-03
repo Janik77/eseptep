@@ -1,4 +1,5 @@
 {% extends 'base.html' %}{% load i18n eseptep_i18n %}
+{% block body_class %}journey journey--project{% endblock %}
 {% block title %}{% translate 'Кабинет клиента — ESEPTEP' %}{% endblock %}
 {% block breadcrumbs %}<nav class="breadcrumbs"><a href="{% url 'core:home' %}">{% translate 'Главная' %}</a><span>›</span><b>{% translate 'Кабинет клиента' %}</b></nav>{% endblock %}
 

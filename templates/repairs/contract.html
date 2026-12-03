@@ -1,4 +1,5 @@
-{% extends 'base.html' %}{% load static %}
+{% extends 'base.html' %}{% load static i18n %}
+{% block body_class %}journey journey--contract{% endblock %}
 {% block title %}{{ labels.demo }} — ESEPTEP{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/my-repair.css' %}"><link rel="stylesheet" href="{% static 'css/repair-contract.css' %}">{% endblock %}
 {% block content %}
@@ -64,7 +65,7 @@
     {% else %}
     <p>{{ labels.source_help }}</p>
     <form class="repair-form" action="{% url 'repairs:contract_action' project_id kind %}" method="post" enctype="multipart/form-data">{% csrf_token %}
-      <input type="hidden" name="action" value="upload"><label>{{ labels.source }}<input type="file" name="source" accept=".docx,.pdf" required></label>
+      <input type="hidden" name="action" value="upload">{% translate 'PDF, DOCX' as contract_picker_types %}{% include 'core/partials/file_picker.html' with file_id='contract-source' file_name='source' file_format=contract_picker_types %}
       <button class="btn btn--primary" type="submit">{{ labels.check }}</button>
     </form>
     {% endif %}

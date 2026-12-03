@@ -9,9 +9,8 @@
                 {% csrf_token %}
                 <input type="hidden" name="sample" value="apartment-40">
                 {% if floor_project %}<input type="hidden" name="project" value="{{ floor_project.pk }}">{% endif %}
-                <button class="btn btn--primary" type="submit">{% if LANGUAGE_CODE == 'kk' %}Дайын пәтерде байқап көру{% else %}Попробовать на готовой квартире{% endif %}</button>
+                <button class="btn btn--secondary" type="submit">{% if LANGUAGE_CODE == 'kk' %}Дайын пәтерде байқап көру{% else %}Попробовать на готовой квартире{% endif %}</button>
             </form>
-            <a class="btn btn--secondary" href="#own-plan">{% translate 'Загрузить свой план' %}</a>
         </div>
     </div>
 </section>

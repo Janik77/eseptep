@@ -126,6 +126,10 @@ try {
     if (!(await sample.isVisible())) await page.locator('#typical-plans summary').click();
   }
   await sample.waitFor();
+  const ownPicker = page.locator('#own-plan [data-file-picker]');
+  assert.equal(await ownPicker.getAttribute('data-enhanced'), 'true');
+  assert.match(await ownPicker.locator('input[type=file]').getAttribute('aria-label'), language==='kk' ? /Файлды таңдау/ : /Выбрать файл/);
+  assert.match(await ownPicker.locator('.journey-file__format').innerText(), /PDF.*JPG.*PNG.*WEBP/);
   await shot(page, 'choose-ready-plan', interactive ? '.floor-trial' : '#typical-plans');
   await sample.click();
   await wait(page,/\/projects\/\d+\/whole\//);

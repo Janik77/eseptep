@@ -1,4 +1,5 @@
-{% extends 'base.html' %}{% load static %}
+{% extends 'base.html' %}{% load static i18n %}
+{% block body_class %}journey journey--contract{% endblock %}
 {% block title %}{% if LANGUAGE_CODE == 'kk' %}Үлгілер кітапханасы{% else %}Библиотека шаблонов{% endif %} — ESEPTEP{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/my-repair.css' %}"><link rel="stylesheet" href="{% static 'css/repair-contract.css' %}">{% endblock %}
 {% block content %}
@@ -19,7 +20,7 @@
   {% if is_current %}
   <form class="repair-form" method="post" enctype="multipart/form-data">{% csrf_token %}
     <input type="hidden" name="action" value="sample">
-    <label>{% if LANGUAGE_CODE == 'kk' %}Жеке үлгі (DOCX немесе PDF){% else %}Свой образец (DOCX или PDF){% endif %}<input type="file" name="sample" accept=".docx,.pdf" required></label>
+    {% translate 'PDF, DOCX' as contract_picker_types %}{% include 'core/partials/file_picker.html' with file_id='contract-sample' file_name='sample' file_format=contract_picker_types %}
     <button class="btn btn--secondary">{% if LANGUAGE_CODE == 'kk' %}Мәтінді қарау{% else %}Посмотреть извлечённый текст{% endif %}</button>
   </form>
   {% if source %}

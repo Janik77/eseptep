@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="{% static 'css/meeting-demo.css' %}">
     <link rel="stylesheet" href="{% static 'css/entry-navigation.css' %}">
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'css/client-journey.css' %}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
     <a class="skip-link" href="#main-content">{% translate 'К содержимому' %}</a>
@@ -61,5 +62,6 @@
     <script src="{% static 'js/app.js' %}" defer></script>
     <script src="{% static 'js/meeting-demo.js' %}" defer></script>
     {% block extra_js %}{% endblock %}
+    <script src="{% static 'js/journey-file.js' %}" defer></script>
 </body>
 </html>

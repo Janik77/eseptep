@@ -1,4 +1,5 @@
 {% extends 'base.html' %}{% load i18n static eseptep_i18n %}
+{% block body_class %}journey journey--estimate{% endblock %}
 {% block title %}{% if LANGUAGE_CODE == 'kk' %}Еден материалдары{% else %}Материалы для пола{% endif %} — ESEPTEP{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}"><link rel="stylesheet" href="{% static 'css/floor-workspace.css' %}">{% endblock %}
 {% block content %}
