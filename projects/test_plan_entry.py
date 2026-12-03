@@ -34,15 +34,17 @@ class PlanEntryTests(TestCase):
         self.assertEqual(parse_qs(urlsplit(redirect.url).query)['next'], [target])
 
     def test_bilingual_choices_carry_no_provider_claim_when_disabled(self):
-        for language, own, ready, unavailable in (
-            ('ru', 'Загрузить свой план', 'Выбрать готовый план', 'ИИ сейчас недоступен.'),
-            ('kk', 'Өз жоспарыңызды жүктеу', 'Дайын жоспарды таңдау', 'ЖИ талдауы қазір қолжетімсіз.'),
+        for language, own, ready, unavailable, manual in (
+            ('ru', 'Загрузить свой план', 'Выбрать готовый план', 'ИИ сейчас недоступен.', 'Сохранить план и ввести площади'),
+            ('kk', 'Өз жоспарыңызды жүктеу', 'Дайын жоспарды таңдау', 'ЖИ талдауы қазір қолжетімсіз.', 'Жоспарды сақтап, аудандарды енгізу'),
         ):
             self.client.cookies[settings.LANGUAGE_COOKIE_NAME] = language
             response = self.client.get(reverse('projects:upload'))
             self.assertContains(response, own)
             self.assertContains(response, ready)
-            self.assertContains(response, unavailable)
+            self.assertNotContains(response, unavailable)
+            self.assertNotContains(response, 'data-live-upload-disclosure')
+            self.assertContains(response, manual)
             self.assertContains(response, 'value="save_plan"')
             self.assertNotContains(response, 'value="upload_calculate"')
 
@@ -70,7 +72,10 @@ class PlanEntryTests(TestCase):
                        CONTRACT_DEMO_ENABLED=False, LOCAL_AI_BUDGET_PATH='',
                        CONTRACT_OFFLINE_MOCK=False, ESEPTEP_CLOSED_PILOT=False)
     def test_failed_analysis_leaves_original_downloadable_and_manual_link(self):
-        self.assertContains(self.client.get(reverse('projects:upload')), 'ИИ сейчас доступен.')
+        landing = self.client.get(reverse('projects:upload'))
+        self.assertContains(landing, 'data-live-upload-disclosure')
+        self.assertContains(landing, 'По кнопке файл отправится в OpenAI для распознавания.')
+        self.assertContains(landing, 'value="upload_calculate"')
         path = Path(settings.BASE_DIR, 'tests/fixtures/plans/apartment-explication.pdf')
         with patch('projects.plan_analysis.analyze', side_effect=PlanError('not_configured')) as analyze:
             response = self.client.post(reverse('projects:upload'), {

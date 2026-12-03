@@ -17,8 +17,10 @@ await page.goto(base+'/projects/upload/');
 await page.locator('[data-language-switch], [data-language-form]').locator(`button[value="${lang}"]`).first().click();
 await page.waitForFunction(lang=>document.documentElement.lang===lang,lang);
 const ownPlan=page.locator('form#own-plan');
-assert.match(await ownPlan.locator('.whole-disclosure').innerText(),
-  lang==='ru'?/ИИ сейчас недоступен/:/ЖИ талдауы қазір қолжетімсіз/);
+assert.doesNotMatch(await ownPlan.innerText(), /ИИ сейчас недоступен|ЖИ талдауы қазір қолжетімсіз/);
+assert.equal(await ownPlan.locator('[data-live-upload-disclosure]').count(), 0);
+assert.match(await ownPlan.locator('[type=submit]').innerText(),
+  lang==='ru'?/Сохранить план и ввести площади/:/Жоспарды сақтап, аудандарды енгізу/);
 assert.equal(await ownPlan.locator('[name=action]').inputValue(),'save_plan');
 await ownPlan.locator('[name=file]').setInputFiles('tests/fixtures/plans/apartment-unreadable-area.pdf');
 await page.waitForTimeout(800); // Deliberate reviewable recording pace, not a readiness assertion.

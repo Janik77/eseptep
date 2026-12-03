@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 
@@ -15,9 +15,11 @@ class InterfaceRegressionTests(TestCase):
         self.assertContains(response, reverse('projects:upload'))
         self.assertNotContains(response, 'renovation-hero.webp')
         self.assertContains(response, 'Загрузите свой план или попробуйте на учебном.')
+        self.assertNotContains(response, 'Демонстрация: учебные данные и цены')
         self.assertNotContains(response, 'проверенные специалисты')
         self.assertNotContains(response, 'data-slider')
 
+    @override_settings(ESEPTEP_DEMO_MODE=True)
     def test_ready_plan_is_labeled_as_training_before_opening(self):
         for lang, home_copy, label, no_call in (
             ('ru', 'Загрузите свой план или попробуйте на учебном.', 'Учебный пример без ИИ', 'Загружать файл и запускать ИИ не нужно.'),
@@ -25,8 +27,11 @@ class InterfaceRegressionTests(TestCase):
         ):
             with self.subTest(lang=lang):
                 self.client.cookies[settings.LANGUAGE_COOKIE_NAME] = lang
-                self.assertContains(self.client.get(reverse('core:home')), home_copy)
+                home = self.client.get(reverse('core:home'))
+                self.assertContains(home, home_copy)
+                self.assertNotContains(home, 'class="demo-banner"')
                 response = self.client.get(reverse('projects:upload'))
+                self.assertNotContains(response, 'class="demo-banner"')
                 self.assertContains(response, 'id="floor-trial-title"')
                 self.assertContains(response, f'<p class="floor-trial__eyebrow">{label}</p>', html=True)
                 self.assertContains(response, no_call)

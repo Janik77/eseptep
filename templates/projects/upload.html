@@ -20,31 +20,24 @@
     <form id="own-plan" data-whole-submit class="calc-form project-upload-form" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <input type="hidden" name="action" value="{% if plan_ai_state == 'unavailable' %}save_plan{% else %}upload_calculate{% endif %}">
-        <h2>{% if LANGUAGE_CODE == 'kk' %}Өз жоспарыңыз{% else %}Ваш план{% endif %}</h2>
-        <p class="whole-disclosure journey-state journey-state--{{ plan_ai_state }}">
-            {% if plan_ai_state == 'live' %}
-                {% if LANGUAGE_CODE == 'kk' %}<strong>ЖИ талдауы қолжетімді.</strong> Түймені басқанда, жоспар талдау үшін OpenAI-ға жіберіледі. Жеке деректері жоқ файлды ғана жүктеңіз.{% else %}<strong>ИИ сейчас доступен.</strong> По нажатию кнопки файл будет отправлен в OpenAI. Загружайте только обезличенный план.{% endif %}
-            {% elif plan_ai_state == 'demo' %}
-                {% if LANGUAGE_CODE == 'kk' %}<strong>Оқу режимі.</strong> ЖИ орнына дайын жауап қолданылады. OpenAI-ға сұрау жіберілмейді.{% else %}<strong>Учебный режим.</strong> Вместо ИИ используется готовый ответ. Запроса в OpenAI не будет.{% endif %}
-            {% else %}
-                {% if LANGUAGE_CODE == 'kk' %}<strong>ЖИ талдауы қазір қолжетімсіз.</strong> Файл сақталады, бөлмелер мен аудандарды қолмен енгізуге болады.{% else %}<strong>ИИ сейчас недоступен.</strong> Файл сохранится, а комнаты и площади можно добавить вручную.{% endif %}
-            {% endif %}
-        </p>
+        <h2>{% if LANGUAGE_CODE == 'kk' %}Жоспарды жүктеңіз{% else %}Загрузите план{% endif %}</h2>
         {{ upload_form.non_field_errors }}
-        {% if LANGUAGE_CODE == 'kk' %}{% translate 'PDF, JPG, PNG, WEBP · 5 МБ дейін' as picker_formats %}{% else %}{% translate 'PDF, JPG, PNG, WEBP · до 5 МБ' as picker_formats %}{% endif %}
+        {% if LANGUAGE_CODE == 'kk' %}{% translate 'PDF 12 бетке дейін · JPG, PNG, WEBP · 5 МБ дейін' as picker_formats %}{% else %}{% translate 'PDF до 12 стр. · JPG, PNG, WEBP · до 5 МБ' as picker_formats %}{% endif %}
         {% include 'core/partials/file_picker.html' with file_input=upload_form.file file_id=upload_form.file.id_for_label file_format=picker_formats %}
         {{ upload_form.file.errors }}
         <p id="plan-file-selection-error" class="form-error" aria-live="polite" hidden></p>
-        <details class="journey-upload-requirements">
-            <summary>{% if LANGUAGE_CODE == 'kk' %}Файлға қойылатын талаптар{% else %}Требования к файлу{% endif %}</summary>
-            <p>{% if LANGUAGE_CODE == 'kk' %}Қабат жоспары немесе сызбаның анық фотосы. PDF 12 бетке дейін, сурет 20 Мп дейін. Бөлме фотосы, қасбет немесе DWG жарамайды.{% else %}План этажа или чёткое фото чертежа. PDF до 12 страниц, изображение до 20 Мп. Фото комнаты, фасады и DWG не подходят.{% endif %}</p>
-        </details>
-        <details class="journey-upload-comment"{% if upload_form.comment.errors or upload_form.comment.value %} open{% endif %}>
-            <summary>{% if LANGUAGE_CODE == 'kk' %}Түсініктеме қосу (міндетті емес){% else %}Добавить комментарий (необязательно){% endif %}</summary>
+        {% if upload_form.comment.errors or upload_form.comment.value %}
+        <div class="journey-upload-comment">
             {{ upload_form.comment.errors }}
-            <label class="sr-only" for="{{ upload_form.comment.id_for_label }}">{{ upload_form.comment.label }}</label>
+            <label for="{{ upload_form.comment.id_for_label }}">{{ upload_form.comment.label }}</label>
             {{ upload_form.comment }}
-        </details>
+        </div>
+        {% endif %}
+        {% if plan_ai_state == 'live' %}
+        <p class="journey-submit-note" data-live-upload-disclosure>{% if LANGUAGE_CODE == 'kk' %}Түймені басқаннан кейін файл тану үшін OpenAI-ға жіберіледі. Тек жеке деректері жоқ жоспарды жүктеңіз.{% else %}По кнопке файл отправится в OpenAI для распознавания. Загружайте план без личных данных.{% endif %}</p>
+        {% elif plan_ai_state == 'demo' %}
+        <p class="journey-submit-note" data-fixture-upload-disclosure>{% if LANGUAGE_CODE == 'kk' %}Оқу үлгісінің жауабы қолданылады. Файл OpenAI-ға жіберілмейді.{% else %}Используется учебный ответ. Файл не отправляется в OpenAI.{% endif %}</p>
+        {% endif %}
         <button class="btn btn--primary" type="submit">
             {% if plan_ai_state == 'unavailable' %}
                 {% if LANGUAGE_CODE == 'kk' %}Жоспарды сақтап, аудандарды енгізу{% else %}Сохранить план и ввести площади{% endif %}

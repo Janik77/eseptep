@@ -1,15 +1,15 @@
 /* Shared customer route: task cards, one next action and compact totals.
    Scoped to .journey pages; back office and default templates retain their styles. */
 .journey {
-    --j-page: #f7f8f4;
+    --j-page: #f8faff;
     --j-surface: #fff;
-    --j-ink: #172a29;
-    --j-muted: #465b57;
-    --j-border: #cbd7cd;
-    --j-primary: #135a4b;
-    --j-primary-hover: #0b473c;
-    --j-tint: #eaf3ed;
-    --j-focus: #19745c;
+    --j-ink: #17283f;
+    --j-muted: #43566e;
+    --j-border: #ced9e8;
+    --j-primary: #174e9c;
+    --j-primary-hover: #103a77;
+    --j-tint: #eaf2ff;
+    --j-focus: #1869ca;
     --j-danger: #a03025;
     --j-radius: 16px;
     background: var(--j-page);
@@ -30,9 +30,9 @@
 }
 .journey .btn--primary { background: var(--j-primary); border-color: var(--j-primary); color: white; }
 .journey .btn--primary:hover:not(:disabled), .journey .btn--primary:active:not(:disabled) { background: var(--j-primary-hover); border-color: var(--j-primary-hover); }
-.journey .btn--secondary { border-color: #aabdb0; background: var(--j-surface); color: var(--j-ink); }
+.journey .btn--secondary { border-color: #a3b6cf; background: var(--j-surface); color: var(--j-ink); }
 .journey .btn--secondary:hover:not(:disabled), .journey .btn--secondary:active:not(:disabled) { background: var(--j-tint); border-color: var(--j-primary); }
-.journey .btn:disabled { cursor: not-allowed; background: #e6eee8; color: #53665f; border-color: var(--j-border); }
+.journey .btn:disabled { cursor: not-allowed; background: #e6edf7; color: #51627a; border-color: var(--j-border); }
 .journey main :focus-visible, .journey #whole-result :focus-visible { outline: 3px solid var(--j-focus); outline-offset: 3px; }
 .journey main :where(section,form,details)[id] { scroll-margin-top: 1rem; }
 .journey main :where(.whole-error,.form-error,.errorlist,.journey-file__error) { color: var(--j-danger); }
@@ -49,11 +49,11 @@
 .journey--home .planning-intro h1 { font-size: clamp(2rem,5vw,3.65rem); line-height: 1.02; max-width: 16ch; }
 .journey--home .planning-intro p:last-child { max-width: 45ch; font-size: clamp(.94rem,1.9vw,1.125rem); }
 .journey-home-paper {
-    background: linear-gradient(90deg, #52866b25 1px, transparent 1px), linear-gradient(#52866b25 1px, transparent 1px);
+    background: linear-gradient(90deg, #4c78b325 1px, transparent 1px), linear-gradient(#4c78b325 1px, transparent 1px);
     background-size: 16px 16px;
     display: grid; place-items: center; min-height: 190px; border-radius: 10px;
 }
-.journey-home-paper img { width: min(70%,215px); height: auto; padding: .85rem; border: 1px solid var(--j-border); border-radius: 8px; background: white; box-shadow: 0 12px 25px #355c411c; transform: rotate(-5deg); }
+.journey-home-paper img { width: min(70%,215px); height: auto; padding: .85rem; border: 1px solid var(--j-border); border-radius: 8px; background: white; box-shadow: 0 12px 25px #244c801c; transform: rotate(-5deg); }
 .journey--home .direction-grid { gap: .85rem; }
 .journey--home .direction-card { border-color: var(--j-border); border-radius: var(--j-radius); padding: clamp(.95rem,2.2vw,1.4rem); }
 .journey--home .direction-card:focus-within { border-color: var(--j-primary); }
@@ -62,7 +62,7 @@
 .journey--home .direction-card h2 { margin: 0 0 .35rem; font-size: 1.21rem; }
 .journey--home .direction-card p { margin: 0 0 .8rem; line-height: 1.52; }
 .journey--home .direction-card a.btn {
-    align-self: flex-start; color: var(--j-primary); background: var(--j-surface); border-color: #aabdb0; padding-inline: .72rem;
+    align-self: flex-start; color: var(--j-primary); background: var(--j-surface); border-color: #a3b6cf; padding-inline: .72rem;
 }
 .journey--home .direction-card a.btn:hover, .journey--home .direction-card a.btn:active { background: var(--j-tint); border-color: var(--j-primary); }
 .journey--home .home-help { gap: 1.4rem; margin-top: 1.4rem; padding: 1.1rem 0; }
@@ -78,12 +78,7 @@
 .journey--upload .project-upload-form { display: grid; gap: .75rem; min-width: 0; }
 .journey--upload .project-upload-form > .btn { justify-self: start; }
 .journey--upload .project-upload-form h2 { margin: 0; font-size: 1.3rem; }
-.journey--upload .journey-state { margin: 0; font-size: .875rem; border: 0; border-inline-start: 3px solid #8ba99a; background: #eef4ef; border-radius: 4px 9px 9px 4px; padding: .65rem .75rem; line-height: 1.5; }
-.journey--upload .journey-state--live { border-inline-start-color: var(--j-primary); }
-.journey--upload .journey-state strong { color: var(--j-ink); }
-.journey-upload-requirements, .journey-upload-comment { font-size: .875rem; }
-.journey-upload-requirements summary, .journey-upload-comment summary { color: var(--j-primary); cursor: pointer; min-height: 36px; padding: .4rem 0; }
-.journey-upload-requirements p { margin: .2rem 0 .35rem; }
+.journey--upload .journey-submit-note { margin: 0; font-size: .82rem; line-height: 1.5; }
 .journey--upload .journey-upload-comment textarea { width: 100%; min-height: 5rem; margin-top: .3rem; resize: vertical; }
 .journey--upload .journey-plan-rail { display: grid; gap: .75rem; min-width: 0; }
 .journey--upload .floor-trial { display: grid; grid-template-columns: auto minmax(0,1fr); gap: .75rem; align-items: start; }
@@ -104,7 +99,7 @@
 .journey-file__zone {
     position: relative; display: flex !important; align-items: center; gap: .8rem;
     min-width: 0; min-height: 90px; padding: clamp(.6rem,2vw,1.05rem); margin: 0 !important;
-    border: 1px dashed #779b87; border-radius: 12px; background: #f6faf6;
+    border: 1px dashed #7093bb; border-radius: 12px; background: #f6faff;
 }
 .journey-file__content { display: flex; flex-wrap: wrap; gap: .3rem .65rem; align-items: center; min-width: 0; color: var(--j-ink); }
 .journey-file__icon {
@@ -115,7 +110,7 @@
 .journey-file__format { flex-basis: 100%; color: var(--j-muted); font-size: .78rem; overflow-wrap: anywhere; }
 .journey-file__drag, .journey-file__replace, .journey-file__pick { display: none; }
 .journey-file__zone input[type=file] { min-width: 0; font: inherit; }
-.journey-file__zone input::file-selector-button { min-height: 40px; font: inherit; border: 1px solid #aabdb0; border-radius: 7px; color: var(--j-primary); background: #fff; }
+.journey-file__zone input::file-selector-button { min-height: 40px; font: inherit; border: 1px solid #a3b6cf; border-radius: 7px; color: var(--j-primary); background: #fff; }
 .journey-file[data-enhanced] .journey-file__zone { cursor: pointer; }
 .journey-file[data-enhanced] .journey-file__zone input[type=file] {
     position: absolute; inset: 0; height: 100%; width: 100%; margin: 0;
@@ -123,7 +118,7 @@
 }
 .journey-file[data-enhanced] .journey-file__pick, .journey-file[data-has-file] .journey-file__replace { display: inline; font-weight: 750; color: var(--j-primary); }
 .journey-file[data-has-file] .journey-file__pick { display: none; }
-.journey-file[data-enhanced] .journey-file__zone:hover, .journey-file[data-drag] .journey-file__zone { background: #e1f0e7; border-color: var(--j-primary); }
+.journey-file[data-enhanced] .journey-file__zone:hover, .journey-file[data-drag] .journey-file__zone { background: #e2eeff; border-color: var(--j-primary); }
 .journey-file__zone:focus-within { outline: 3px solid var(--j-focus); outline-offset: 3px; }
 .journey-file__zone:has([aria-invalid=true]), .journey-file:has([data-file-error]:not([hidden])) .journey-file__zone { border-color: var(--j-danger); background: #fdf4f1; }
 .journey-file__selected:not([hidden]) { display: flex; gap: .6rem; align-items: center; justify-content: space-between; padding: .3rem .15rem .05rem; }
@@ -199,7 +194,7 @@
     display: inline; margin-inline-start: .4rem; color: var(--j-ink);
     font-size: .85rem; font-weight: 650;
 }
-.journey-package-proof .whole-package-proof { margin: 0; border: 0; border-top: 1px solid var(--j-border); border-radius: 0 0 10px 10px; background: #f6faf6; }
+.journey-package-proof .whole-package-proof { margin: 0; border: 0; border-top: 1px solid var(--j-border); border-radius: 0 0 10px 10px; background: #f6faff; }
 .journey-purchase-head {
     display: flex; justify-content: space-between; gap: .6rem; font-size: .82rem;
     font-weight: 650; color: var(--j-muted); padding: .5rem 0 .15rem;
