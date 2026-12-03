@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% load static eseptep_i18n %}
+{% block body_class %}journey journey--project{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}">{% endblock %}
+{% block content %}
+<section class="dashboard"><div class="dashboard-card">
+<h1>{% if LANGUAGE_CODE == 'kk' %}Сметаны жобаға сақтау{% else %}Сохранить смету в проект{% endif %}</h1>
+{% include 'accounts/whole_save_summary.html' with estimate_summary=source.snapshot %}
+{% if next_action == 'quote' %}<p>{% if LANGUAGE_CODE == 'kk' %}Келесі бетте дүкен мен сұраныс құрамын тексеріңіз. Әзірге ешкімге жіберілмейді.{% else %}На следующем экране проверьте магазин и состав запроса. Пока ничего не отправляется.{% endif %}</p>{% endif %}
+{% include 'accounts/whole_project_forms.html' %}
+<details class="whole-save-items"><summary>{% if LANGUAGE_CODE == 'kk' %}Материалдар тізімі{% else %}Состав сметы{% endif %}</summary>
+{% include 'accounts/whole_lines.html' with lines=source.snapshot.procurement %}</details>
+<a href="{% url 'projects:whole_plan' source.upload_id %}">{% if LANGUAGE_CODE == 'kk' %}Есепке оралу{% else %}Вернуться к расчёту{% endif %}</a>
+</div></section>{% endblock %}

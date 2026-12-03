@@ -1,79 +1,145 @@
-from decimal import Decimal, InvalidOperation
-
+from core.localization import render
+from core.renovation_rates import rate_configuration, renovation_estimate, LEGACY_VERSION, LEGACY_RATES
+from django.db import transaction
+from django.conf import settings
+from calculators.pricing import lock_price_configuration
+from django.utils.translation import gettext as _
 from django.contrib import messages
-from django.shortcuts import get_object_or_404, redirect, render
+from django.http import FileResponse, Http404
+from django.views.decorators.http import require_GET
+from .forms import ProjectUploadForm, ProjectEstimateForm
+from django.shortcuts import get_object_or_404, redirect
 
 from .models import ProjectUpload
 
 AI_ANALYSIS_MODE = 'demo'
-ALLOWED_UPLOAD_EXTENSIONS = '.pdf,.jpg,.jpeg,.png,.webp,.dwg'
+ALLOWED_UPLOAD_EXTENSIONS = '.pdf,.jpg,.jpeg,.png,.webp'
 DEMO_AI_SUMMARY = {
     'object_type': 'квартира',
     'status': 'требуется подтверждение площади',
     'sections': ['Демонтаж', 'Электрика', 'Сантехника', 'Полы', 'Стены', 'Потолок', 'Двери'],
     'next_step': 'Укажите площадь и желаемый уровень ремонта, чтобы получить предварительную смету.',
 }
-REPAIR_LEVEL_RATES = {
-    ProjectUpload.RepairLevel.ECONOMY: 120000,
-    ProjectUpload.RepairLevel.STANDARD: 170000,
-    ProjectUpload.RepairLevel.PREMIUM: 250000,
-}
+REPAIR_LEVEL_RATES = {key: int(value) for key, value in LEGACY_RATES.items()}
 
 
 def projects_home(request):
     return redirect('projects:upload')
 
 
+def accessible_uploads(request):
+    # Legacy unowned uploads have no session key and are deliberately inaccessible.
+    if request.user.is_authenticated:
+        return ProjectUpload.objects.filter(user=request.user)
+    key = request.session.session_key
+    if not key:
+        return ProjectUpload.objects.none()
+    return ProjectUpload.objects.filter(user__isnull=True, guest_session_key=key)
+
+
+@require_GET
+def project_download(request, pk):
+    upload = get_object_or_404(accessible_uploads(request), pk=pk)
+    try:
+        stream = upload.file.open('rb')
+    except (FileNotFoundError, OSError):
+        raise Http404('File unavailable')
+    response = FileResponse(stream, as_attachment=True, filename=upload.file.name.rsplit('/', 1)[-1], content_type='application/octet-stream')
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Cache-Control'] = 'private, no-store'
+    response['Content-Security-Policy'] = "sandbox; default-src 'none'"
+    return response
+
+
 def project_upload(request):
+    from accounts.save_context import floor_project, floor_result
+    from .demo_samples import open_sample, typical_plans
+    project = floor_project(request)
+    from .plan_access import plan_ai_state
+    hosted = getattr(settings, 'ESEPTEP_CLOSED_PILOT', False)
+    ai_state = plan_ai_state(request.user)
+    # Only gallery keys may be opened through this route. It never runs the provider.
+    if request.method == 'POST' and 'sample' in request.POST:
+        return open_sample(request, request.POST['sample'], only_catalog=True)
+    plans = typical_plans()
     upload = None
     estimate = None
-
-    if request.method == 'POST' and request.POST.get('action') == 'estimate':
-        upload = get_object_or_404(ProjectUpload, pk=request.POST.get('upload_id'))
-        area_raw = request.POST.get('area', '')
-        repair_level = request.POST.get('repair_level') or ProjectUpload.RepairLevel.STANDARD
+    rate_config = rate_configuration()
+    upload_form = ProjectUploadForm(for_analysis=True)
+    estimate_form = ProjectEstimateForm(initial={'repair_level': ProjectUpload.RepairLevel.STANDARD})
+    if request.method == 'GET' and request.GET.get('upload_id'):
         try:
-            area = Decimal(str(area_raw).replace(',', '.'))
-        except (InvalidOperation, TypeError):
-            area = None
-
-        if area and area > 0:
-            upload.area = area
-            upload.repair_level = repair_level
-            upload.save(update_fields=['area', 'repair_level'])
-            estimate = {
-                'area': area,
-                'repair_level': upload.get_repair_level_display(),
-                'total': round(float(area) * REPAIR_LEVEL_RATES[repair_level]),
-            }
-            messages.success(request, 'Предварительный расчёт готов.')
-        else:
-            messages.error(request, 'Укажите корректную площадь квартиры.')
-
+            pk = int(request.GET['upload_id'])
+        except (ValueError, TypeError):
+            raise Http404('Upload unavailable')
+        upload = get_object_or_404(accessible_uploads(request), pk=pk)
+        estimate_form = ProjectEstimateForm(initial={'area': upload.area, 'repair_level': upload.repair_level})
+        if upload.area and upload.repair_level in LEGACY_RATES:
+            estimate = dict(upload.estimate_snapshot) if upload.estimate_snapshot else renovation_estimate(upload.area, upload.repair_level, rate_configuration(historical=True))
+            estimate['repair_level'] = dict(ProjectUpload.RepairLevel.choices)[estimate['repair_level_key']]
+    if request.method == 'POST' and request.POST.get('action') == 'estimate':
+        try:
+            pk = int(request.POST.get('upload_id', ''))
+        except (ValueError, TypeError):
+            raise Http404('Upload unavailable')
+        upload = get_object_or_404(accessible_uploads(request), pk=pk)
+        data = request.POST.copy()
+        data['area'] = data.get('area', '').replace(',', '.')
+        estimate_form = ProjectEstimateForm(data)
+        if estimate_form.is_valid():
+            with transaction.atomic():
+                lock_price_configuration()
+                rate_config = rate_configuration()
+                expected = request.POST.get('rate_version', LEGACY_VERSION)
+                if expected != rate_config['version']:
+                    estimate_form.add_error(None, _('Версия ставок изменилась. Проверьте условия и рассчитайте снова.'))
+                    if upload.estimate_snapshot:
+                        estimate = dict(upload.estimate_snapshot)
+                        estimate['repair_level'] = dict(ProjectUpload.RepairLevel.choices)[estimate['repair_level_key']]
+                else:
+                    upload.area = estimate_form.cleaned_data['area']
+                    upload.repair_level = estimate_form.cleaned_data['repair_level']
+                    upload.estimate_snapshot = renovation_estimate(upload.area, upload.repair_level, rate_config)
+                    upload.save(update_fields=['area', 'repair_level', 'estimate_snapshot'])
+                    estimate = {**upload.estimate_snapshot, 'repair_level': upload.get_repair_level_display()}
+                    messages.success(request, _('Предварительный расчёт готов.'))
     elif request.method == 'POST':
-        uploaded_file = request.FILES.get('file')
-        if uploaded_file:
+        action = request.POST.get('action')
+        upload_form = ProjectUploadForm(request.POST, request.FILES, for_analysis=action in ('upload_calculate', 'save_plan'))
+        if upload_form.is_valid():
+            if not request.user.is_authenticated and not request.session.session_key:
+                request.session.create()
             upload = ProjectUpload.objects.create(
                 user=request.user if request.user.is_authenticated else None,
-                file=uploaded_file,
-                comment=request.POST.get('comment', ''),
-                ai_status=AI_ANALYSIS_MODE,
-                ai_summary=DEMO_AI_SUMMARY,
-            )
-            messages.success(request, 'Файл принят для demo-анализа.')
-        else:
-            messages.error(request, 'Выберите файл проекта.')
-
-    return render(
-        request,
-        'projects/upload.html',
-        {
-            'upload': upload,
-            'estimate': estimate,
-            'ai_summary': upload.ai_summary if upload else None,
-            'ai_analysis_mode': AI_ANALYSIS_MODE,
-            'allowed_upload_extensions': ALLOWED_UPLOAD_EXTENSIONS,
-            'repair_levels': ProjectUpload.RepairLevel.choices,
-            'show_auth_save_cta': not request.user.is_authenticated,
-        },
-    )
+                guest_session_key='' if request.user.is_authenticated else request.session.session_key,
+                source_sha256=upload_form.source_sha256,
+                file=upload_form.cleaned_data['file'], comment=upload_form.cleaned_data['comment'],
+                ai_status=AI_ANALYSIS_MODE, ai_summary=DEMO_AI_SUMMARY)
+            if action == 'save_plan' or (hosted and ai_state == 'unavailable'):
+                return floor_result(upload.pk, project)
+            if request.POST.get('action') == 'upload_calculate':
+                from .plan_analysis import analyze, PlanError
+                from .whole_plan import initial_rooms, persist_estimate
+                try:
+                    analysis = analyze(upload)
+                    if analysis.status == 'completed' and analysis.rooms:
+                        from .whole_plan import EstimateChanged
+                        try:
+                            persist_estimate(upload, initial_rooms(analysis), analysis.pk, initialize=True)
+                        except EstimateChanged:
+                            pass
+                except PlanError as exc:
+                    from .plan_messages import plan_message
+                    messages.warning(request, plan_message(str(exc)))
+                return floor_result(upload.pk, project)
+            messages.success(request, _('Файл сохранён. Теперь откройте план и подтвердите площадь.'))
+    return render(request, 'projects/upload.html', {
+        'typical_plans': plans, 'floor_project': project,
+        'plan_ai_state': ai_state,
+        'rate_config': rate_config,
+        'upload': upload, 'estimate': estimate, 'upload_form': upload_form, 'estimate_form': estimate_form,
+        'ai_summary': upload.ai_summary if upload else None, 'ai_analysis_mode': AI_ANALYSIS_MODE,
+        'allowed_upload_extensions': ALLOWED_UPLOAD_EXTENSIONS,
+        'repair_levels': ProjectUpload.RepairLevel.choices,
+        'show_auth_save_cta': not request.user.is_authenticated,
+    })

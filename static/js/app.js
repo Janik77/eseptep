@@ -1,3 +1,4 @@
+const tr = (text) => typeof gettext === 'function' ? gettext(text) : text;
 document.documentElement.classList.add('js');
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -7,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initSlider();
     initParallax(prefersReducedMotion);
     initCalculatorForm();
-    initResultFlow();
+    initResultFlow(prefersReducedMotion);
     initCountUp(prefersReducedMotion);
     initMasterTemplate();
     initVariantResults();
@@ -118,6 +119,25 @@ function initCalculatorForm() {
         return;
     }
 
+    const stale = document.querySelector('[data-result-stale]');
+    const inputSignature = () => JSON.stringify([...new FormData(form)]
+        .filter(([name]) => !['csrfmiddlewaretoken','action','project_id'].includes(name))
+        .map(([name, value]) => {
+            const field = form.elements.namedItem(name);
+            const decimal = typeof value === 'string' ? value.trim().replace(',', '.') : value;
+            return [name, field?.inputMode === 'decimal' && /^-?\d+(?:\.\d+)?$/.test(decimal)
+                ? String(Number(decimal)) : value];
+        }));
+    const originalSignature = inputSignature();
+    const updateStale = () => {
+        if (!stale) return;
+        const changed = originalSignature !== inputSignature();
+        stale.hidden = !changed;
+        document.querySelectorAll('[data-copy-variant], [data-copy-single], .result-actions--backend button[type="submit"]').forEach(button => {button.disabled = changed;});
+    };
+    form.addEventListener('input', updateStale);
+    form.addEventListener('change', updateStale);
+
     const decimalInputs = [...form.querySelectorAll('[data-decimal-field="true"]')];
     const normalizeDecimalInputs = () => {
         decimalInputs.forEach((input) => {
@@ -133,13 +153,13 @@ function initCalculatorForm() {
 
         if (button) {
             button.dataset.originalText = button.textContent;
-            button.textContent = 'Считаем';
+            button.textContent = tr('Считаем');
         }
     });
 }
 
 
-function initResultFlow() {
+function initResultFlow(prefersReducedMotion = false) {
     const readyState = document.querySelector('[data-result-ready]');
     const resultCard = document.querySelector('#estimate-result');
     const saveButtons = [...document.querySelectorAll('[data-save-estimate]')];
@@ -147,13 +167,13 @@ function initResultFlow() {
 
     if (readyState && resultCard) {
         window.setTimeout(() => {
-            resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            resultCard.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
         }, 260);
     }
 
     saveButtons.forEach((button) => {
         button.addEventListener('click', async () => {
-            const estimateText = button.dataset.estimateText || 'Список материалов ESEPTEP';
+            const estimateText = button.dataset.estimateText || tr('Список материалов ESEPTEP');
             const storagePayload = {
                 text: estimateText,
                 savedAt: new Date().toISOString(),
@@ -167,17 +187,17 @@ function initResultFlow() {
 
             try {
                 await navigator.clipboard.writeText(estimateText);
-                button.textContent = button.dataset.savedText || 'Список сохранён';
+                button.textContent = button.dataset.savedText || tr('Список сохранён');
             } catch (error) {
-                button.textContent = 'Список сохранён';
+                button.textContent = tr('Список сохранён');
             }
 
             if (feedback) {
-                feedback.textContent = 'Список сохранён в браузере и скопирован. Можно отправить мастеру или продавцу.';
+                feedback.textContent = tr('Список сохранён в браузере и скопирован. Можно отправить мастеру или продавцу.');
             }
 
             window.setTimeout(() => {
-                button.textContent = button.dataset.originalText || 'Сохранить список';
+                button.textContent = button.dataset.originalText || tr('Сохранить список');
             }, 1800);
         });
 
@@ -198,7 +218,7 @@ function initCountUp(prefersReducedMotion) {
         const suffix = element.dataset.countSuffix || '';
 
         if (!Number.isFinite(target) || prefersReducedMotion) {
-            element.textContent = `${prefix}${target.toLocaleString('ru-RU')}${suffix}`;
+            element.textContent = `${prefix}${target.toLocaleString(document.documentElement.lang === 'kk' ? 'kk-KZ' : 'ru-RU')}${suffix}`;
             return;
         }
 
@@ -209,7 +229,7 @@ function initCountUp(prefersReducedMotion) {
             const progress = Math.min((now - startTime) / duration, 1);
             const eased = 1 - Math.pow(1 - progress, 3);
             const current = Math.round(target * eased);
-            element.textContent = `${prefix}${current.toLocaleString('ru-RU')}${suffix}`;
+            element.textContent = `${prefix}${current.toLocaleString(document.documentElement.lang === 'kk' ? 'kk-KZ' : 'ru-RU')}${suffix}`;
 
             if (progress < 1) {
                 window.requestAnimationFrame(tick);
@@ -260,7 +280,7 @@ function initMasterTemplate() {
         const quantity = Math.max(Number(quantityInput?.value || 0), 0);
 
         return {
-            material: materialNode?.dataset.value || materialNode?.textContent?.trim() || 'Материал',
+            material: materialNode?.dataset.value || materialNode?.textContent?.trim() || tr('Материал'),
             quantity,
             unit,
         };
@@ -268,24 +288,24 @@ function initMasterTemplate() {
 
     const buildEstimate = () => {
         const filledRows = getPositiveRows();
-        const lines = ['ESEPTEP · список материалов для мастера', ''];
+        const lines = [tr('ESEPTEP · список материалов для мастера'), ''];
 
         if (filledRows.length === 0) {
-            lines.push('Заполните количество у нужных материалов — в список попадут только позиции больше 0.');
+            lines.push(tr('Заполните количество у нужных материалов — в список попадут только позиции больше 0.'));
         } else {
             filledRows.forEach((item, index) => {
-                const quantityLabel = `${item.quantity.toLocaleString('ru-RU')} ${item.unit}`.trim();
+                const quantityLabel = `${item.quantity.toLocaleString(document.documentElement.lang === 'kk' ? 'kk-KZ' : 'ru-RU')} ${item.unit}`.trim();
                 lines.push(`${index + 1}. ${item.material} — ${quantityLabel}`);
             });
         }
 
         lines.push('');
-        lines.push('Цены не указаны. Количество нужно проверить по проекту.');
+        lines.push(tr('Цены не указаны. Количество нужно проверить по проекту.'));
 
         const text = lines.join('\n');
 
         if (totalElement) {
-            totalElement.textContent = `${filledRows.length} из ${getRows().length} заполнено`;
+            totalElement.textContent = `${filledRows.length} / ${getRows().length} ${tr('заполнено')}`;
         }
 
         if (output) {
@@ -332,22 +352,8 @@ function initMasterTemplate() {
             return;
         }
 
-        try {
-            await navigator.clipboard.writeText(text);
-        } catch (error) {
-            output.select();
-            document.execCommand('copy');
-        }
-
-        copyButton.classList.add('is-copied');
-        copyButton.textContent = 'Скопировано';
-        toast?.classList.add('is-visible');
-
-        window.setTimeout(() => {
-            copyButton.classList.remove('is-copied');
-            copyButton.textContent = 'Скопировать список';
-            toast?.classList.remove('is-visible');
-        }, 1800);
+        const copied = await copyPlainText(text);
+        showCopyFeedback(copyButton, toast, copied, tr('Скопировать список'));
     });
 
     buildEstimate();
@@ -358,6 +364,9 @@ function initVariantResults() {
         const buttons = Array.from(root.querySelectorAll('[data-variant-button]'));
         const panels = Array.from(root.querySelectorAll('[data-variant-panel]'));
         const label = root.querySelector('[data-active-variant-label]');
+        const resultCard = root.closest('.result-card');
+        const summary = resultCard?.querySelector('[data-summary-variant]');
+        const summaryTotal = resultCard?.querySelector('[data-summary-total]');
         const hiddenInputs = document.querySelectorAll('[data-selected-variant-input]');
         const copyButton = root.querySelector('[data-copy-variant]');
         const toast = root.querySelector('[data-variant-copy-toast]');
@@ -369,8 +378,11 @@ function initVariantResults() {
                 const isActive = button.dataset.variantButton === key;
                 button.classList.toggle('is-active', isActive);
                 button.setAttribute('aria-selected', String(isActive));
-                if (isActive && label) {
-                    label.textContent = button.querySelector('b')?.textContent || '';
+                if (isActive) {
+                    const title = button.querySelector('b')?.textContent || '';
+                    if (label) label.textContent = title;
+                    if (summary) summary.textContent = `${title} · ${button.dataset.variantCount} ${tr('позиций · цены справочно')}`;
+                    if (summaryTotal) summaryTotal.textContent = `${Number(button.dataset.variantTotal).toLocaleString('ru-RU').replace(/[\u00a0\u202f]/g, ' ')} ₸`;
                 }
             });
             panels.forEach((panel) => {
@@ -392,19 +404,8 @@ function initVariantResults() {
                 return;
             }
 
-            try {
-                await navigator.clipboard.writeText(text);
-            } catch (error) {
-                source.select();
-                document.execCommand('copy');
-            }
-
-            copyButton.textContent = 'Скопировано';
-            toast?.classList.add('is-visible');
-            window.setTimeout(() => {
-                copyButton.textContent = 'Скопировать список без цен';
-                toast?.classList.remove('is-visible');
-            }, 1800);
+            const copied = await copyPlainText(text);
+            showCopyFeedback(copyButton, toast, copied, tr('Скопировать список без цен'));
         });
 
         if (activeKey) {
@@ -426,19 +427,66 @@ function initSingleResultCopy() {
                 return;
             }
 
-            try {
-                await navigator.clipboard.writeText(text);
-            } catch (error) {
-                source.select();
-                document.execCommand('copy');
-            }
-
-            button.textContent = 'Скопировано';
-            toast?.classList.add('is-visible');
-            window.setTimeout(() => {
-                button.textContent = 'Скопировать список материалов без цен';
-                toast?.classList.remove('is-visible');
-            }, 1800);
+            const copied = await copyPlainText(text);
+            showCopyFeedback(button, toast, copied, tr('Скопировать список материалов без цен'));
         });
     });
 }
+
+
+// Hidden source textareas cannot be reliably selected. Keep fallback selection
+// temporary, and only report success when the browser confirms the copy.
+async function copyPlainText(text) {
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch (error) {
+        // Clipboard permission can be denied; try the legacy user-gesture API.
+    }
+    let temporary;
+    const previousFocus = document.activeElement;
+    try {
+        temporary = document.createElement('textarea');
+        temporary.value = text;
+        temporary.readOnly = true;
+        temporary.setAttribute('aria-label', tr('Текст для копирования'));
+        temporary.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.01;pointer-events:none;';
+        document.body.appendChild(temporary);
+        temporary.focus({preventScroll: true});
+        temporary.select();
+        temporary.setSelectionRange(0, text.length);
+        return document.execCommand('copy') === true;
+    } catch (error) {
+        return false;
+    } finally {
+        temporary?.remove();
+        previousFocus?.focus?.({preventScroll: true});
+    }
+}
+
+function showCopyFeedback(button, toast, copied, originalLabel) {
+    if (button.copyFeedbackTimer) window.clearTimeout(button.copyFeedbackTimer);
+    button.classList.toggle('is-copied', copied);
+    button.textContent = copied ? tr('Скопировано') : tr('Не удалось скопировать. Повторить');
+    if (toast) {
+        toast.textContent = copied ? tr('Список скопирован') : tr('Копирование недоступно. Проверьте разрешения браузера и повторите.');
+        toast.classList.add('is-visible');
+    }
+    // Failure remains visible until a later attempt succeeds.
+    if (copied) {
+        button.copyFeedbackTimer = window.setTimeout(() => {
+            button.classList.remove('is-copied');
+            button.textContent = originalLabel;
+            toast?.classList.remove('is-visible');
+        }, 1800);
+    }
+}
+
+// The secondary entry opens the catalogue, rather than just scrolling to a closed details.
+document.addEventListener('DOMContentLoaded', () => {
+ const entry=document.querySelector('a[href="#typical-plans"]');
+ const catalogue=document.getElementById('typical-plans');
+ if(entry && catalogue) entry.addEventListener('click', () => {catalogue.open=true;});
+});

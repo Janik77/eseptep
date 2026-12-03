@@ -7,11 +7,45 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-3m%hv66&7s9*h8)$32jez2(&29+06w*aicws67ngup1m!@^4zw'
+import json
+import os
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
-DEBUG = True
-
-ALLOWED_HOSTS = []
+load_dotenv(BASE_DIR / '.env')
+ENVIRONMENT = os.getenv('DJANGO_ENV', 'development')
+if ENVIRONMENT not in {'development', 'test', 'production'}:
+    raise ImproperlyConfigured('DJANGO_ENV must be development, test or production')
+PRODUCTION = ENVIRONMENT == 'production'
+DEBUG = os.getenv('DJANGO_DEBUG', 'false' if PRODUCTION else 'true').lower() == 'true'
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', '')
+ALLOWED_HOSTS = [x.strip() for x in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1' if not PRODUCTION else '').split(',') if x.strip()]
+if PRODUCTION:
+    if DEBUG:
+        raise ImproperlyConfigured('DJANGO_DEBUG must be false in production')
+    if len(SECRET_KEY) < 50 or SECRET_KEY.startswith('django-insecure-') or len(set(SECRET_KEY)) < 5:
+        raise ImproperlyConfigured('Production requires a strong DJANGO_SECRET_KEY (50+ characters)')
+    if not ALLOWED_HOSTS or '*' in ALLOWED_HOSTS:
+        raise ImproperlyConfigured('Production requires explicit DJANGO_ALLOWED_HOSTS')
+    if not os.getenv('DJANGO_PRIVATE_MEDIA_ROOT'):
+        raise ImproperlyConfigured('Production requires DJANGO_PRIVATE_MEDIA_ROOT outside public web roots')
+else:
+    # Deliberately non-production fallback; no real credential is embedded.
+    SECRET_KEY = SECRET_KEY or 'development-only-not-for-public-use-' * 2
+CSRF_TRUSTED_ORIGINS = [x.strip() for x in os.getenv('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',') if x.strip()]
+SECURE_SSL_REDIRECT = PRODUCTION
+SESSION_COOKIE_SECURE = PRODUCTION
+CSRF_COOKIE_SECURE = PRODUCTION
+SECURE_HSTS_SECONDS = 31536000 if PRODUCTION else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = PRODUCTION
+SECURE_HSTS_PRELOAD = PRODUCTION
+# Enable only behind a trusted proxy that strips incoming forwarded headers.
+if os.getenv('DJANGO_TRUST_PROXY', 'false').lower() == 'true':
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+PRIVATE_MEDIA_ROOT = Path(os.getenv('DJANGO_PRIVATE_MEDIA_ROOT', BASE_DIR / 'private_media'))
+PROJECT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -25,11 +59,13 @@ INSTALLED_APPS = [
     'marketplace.apps.MarketplaceConfig',
     'projects.apps.ProjectsConfig',
     'accounts.apps.AccountsConfig',
+    'repairs',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.locale.LocaleMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -59,7 +95,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': os.getenv('DJANGO_DB_PATH', BASE_DIR / 'db.sqlite3'),
     }
 }
 
@@ -79,6 +115,10 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = 'ru'
+LANGUAGES = [('ru', 'Русский'), ('kk', 'Қазақша')]
+LOCALE_PATHS = [BASE_DIR / 'locale']
+LANGUAGE_COOKIE_HTTPONLY = True
+LANGUAGE_COOKIE_SAMESITE = 'Lax'
 TIME_ZONE = 'Asia/Almaty'
 USE_I18N = True
 USE_TZ = True
@@ -91,3 +131,93 @@ MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Isolated anonymized plan pilot only. No browser-side credentials or automatic calls.
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
+PLAN_AI_ENABLED = os.getenv('PLAN_AI_ENABLED', '0') == '1'
+
+ESEPTEP_DEMO_MODE = os.getenv('ESEPTEP_DEMO_MODE', '0') == '1'
+if ESEPTEP_DEMO_MODE and PRODUCTION:
+    raise ImproperlyConfigured('Demo mode cannot run in production.')
+TEMPLATES[0]['OPTIONS']['context_processors'].append('core.demo.demo_context')
+
+# A key alone never enables a paid request. Owner confirms readiness separately.
+OPENAI_LIVE_CONFIRMED = os.getenv('OPENAI_LIVE_CONFIRMED', '0') == '1'
+OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'gpt-5.4-mini-2026-03-17')
+def _bounded_ai_int(name, default, minimum, maximum):
+    try:
+        return max(minimum, min(maximum, int(os.getenv(name, str(default)))))
+    except ValueError:
+        return default
+OPENAI_MAX_OUTPUT_TOKENS = _bounded_ai_int('OPENAI_MAX_OUTPUT_TOKENS', 1800, 128, 1800)
+OPENAI_TIMEOUT_SECONDS = _bounded_ai_int('OPENAI_TIMEOUT_SECONDS', 45, 5, 60)
+ESTIMATE_AI_ENABLED = os.getenv('ESTIMATE_AI_ENABLED', '0') == '1'
+
+OPENAI_PILOT_MAX_RESERVED_CENTS = _bounded_ai_int("OPENAI_PILOT_MAX_RESERVED_CENTS", 200, 0, 200)
+
+LOCAL_AI_BUDGET_PATH = os.getenv("LOCAL_AI_BUDGET_PATH", "")
+
+# Explicit opt-in for a separate, invitation-only hosted installation. Public
+# production and the Windows offline replay retain their previous behavior.
+ESEPTEP_CLOSED_PILOT = os.getenv('ESEPTEP_CLOSED_PILOT', '0') == '1'
+# Prepared fixture offer may only run in an explicit local synthetic demo.
+ESEPTEP_GUIDED_DEMO = ESEPTEP_DEMO_MODE and not PRODUCTION and os.getenv('ESEPTEP_GUIDED_DEMO', '0') == '1'
+# Explicit owner-managed assignments. No request is broadcast or assigned to a
+# merely self-registered partner. Each city gets one named recipient per role.
+ESEPTEP_LIVE_MARKET = os.getenv('ESEPTEP_LIVE_MARKET', '0') == '1'
+if ESEPTEP_LIVE_MARKET and ESEPTEP_DEMO_MODE:
+    raise ImproperlyConfigured('Live market and demo mode are mutually exclusive.')
+
+def _market_routes(name):
+    try:
+        value = json.loads(os.getenv(name, '{}'))
+        if not isinstance(value, dict) or not all(
+            city.strip() and isinstance(username, str) and username.strip()
+            for city, username in value.items()
+        ):
+            raise ValueError
+    except (ValueError, TypeError) as exc:
+        raise ImproperlyConfigured(f'{name} must be a JSON object mapping cities to partner usernames.') from exc
+    return value
+
+ESEPTEP_LIVE_SUPPLIERS = _market_routes('ESEPTEP_LIVE_SUPPLIERS')
+ESEPTEP_LIVE_MASTERS = _market_routes('ESEPTEP_LIVE_MASTERS')
+ESEPTEP_PILOT_SUPPLIER_USERNAME = os.getenv('ESEPTEP_PILOT_SUPPLIER_USERNAME', '').strip()
+CONTRACT_DEMO_ENABLED = (not PRODUCTION or ESEPTEP_CLOSED_PILOT) and os.getenv('ESEPTEP_CONTRACT_DEMO_ENABLED', '0') == '1'
+CONTRACT_AI_ENABLED = CONTRACT_DEMO_ENABLED and os.getenv('ESEPTEP_CONTRACT_AI_ENABLED', '0') == '1'
+CONTRACT_BUDGET_VIEWERS = {name.strip() for name in os.getenv('ESEPTEP_CONTRACT_BUDGET_VIEWERS', '').split(',') if name.strip()}
+# Synthetic playback only; never expose an offline answer as a live response.
+CONTRACT_OFFLINE_MOCK = CONTRACT_AI_ENABLED and os.getenv('ESEPTEP_CONTRACT_OFFLINE_MOCK', '0') == '1'
+
+
+if ESEPTEP_CLOSED_PILOT:
+    if not PRODUCTION or not SECURE_SSL_REDIRECT or not SESSION_COOKIE_SECURE:
+        raise ImproperlyConfigured('Hosted pilot requires production HTTPS settings.')
+    if len(ALLOWED_HOSTS) != 1 or ALLOWED_HOSTS[0].startswith('.') or CSRF_TRUSTED_ORIGINS != [
+            'https://' + ALLOWED_HOSTS[0]]:
+        raise ImproperlyConfigured('Hosted pilot requires one exact HTTPS host and matching origin.')
+    if CONTRACT_OFFLINE_MOCK or os.getenv('ESEPTEP_CONTRACT_OFFLINE_MOCK', '0') == '1':
+        raise ImproperlyConfigured('Synthetic responses cannot be served by the hosted pilot.')
+
+    def _outside_checkout(value):
+        return bool(value and Path(value).is_absolute() and
+                    not Path(value).resolve().is_relative_to(BASE_DIR.resolve()))
+
+    if not _outside_checkout(os.getenv('DJANGO_DB_PATH')) or not _outside_checkout(os.getenv('DJANGO_PRIVATE_MEDIA_ROOT')):
+        raise ImproperlyConfigured('Hosted pilot requires explicit private database and media paths outside the checkout.')
+    if not CONTRACT_DEMO_ENABLED:
+        raise ImproperlyConfigured('Hosted pilot requires its contract workflow.')
+    if ESTIMATE_AI_ENABLED:
+        raise ImproperlyConfigured('Only plan and contract actions may use the shared hosted pilot budget.')
+    if PLAN_AI_ENABLED or CONTRACT_AI_ENABLED:
+        if not _outside_checkout(LOCAL_AI_BUDGET_PATH) or Path(LOCAL_AI_BUDGET_PATH).resolve() == Path(DATABASES['default']['NAME']).resolve():
+            raise ImproperlyConfigured('Hosted AI requires the existing separate pilot ledger.')
+        if not OPENAI_LIVE_CONFIRMED or not OPENAI_API_KEY.strip() or OPENAI_MODEL != 'gpt-6.1-sol' or OPENAI_MAX_OUTPUT_TOKENS != 1800:
+            raise ImproperlyConfigured('Hosted paid actions require confirmed model and shared ledger configuration.')
+        from core.local_ai_budget import status as _pilot_budget_status
+        try:
+            _pilot_budget_status(LOCAL_AI_BUDGET_PATH)
+        except Exception as exc:
+            raise ImproperlyConfigured('Hosted pilot ledger is missing or invalid.') from exc
+    MIDDLEWARE.insert(MIDDLEWARE.index('django.contrib.auth.middleware.AuthenticationMiddleware') + 1,
+                      'core.closed_pilot.ClosedPilotAccess')

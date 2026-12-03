@@ -1,36 +1,47 @@
-{% load static %}
+{% load static i18n %}
+{% get_current_language as LANGUAGE_CODE %}
 <!doctype html>
-<html lang="ru">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#FAF7F2">
-    <title>{% block title %}ESEPTEP — расчёт ремонта и материалов{% endblock %}</title>
+    <meta name="theme-color" content="#f7f8fa">
+    <title>{% block title %}{% translate 'ESEPTEP — расчёт ремонта и материалов' %}{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <link rel="stylesheet" href="{% static 'css/minimal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/meeting-demo.css' %}">
+    <link rel="stylesheet" href="{% static 'css/entry-navigation.css' %}">
+    {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'css/client-journey.css' %}">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
+    <a class="skip-link" href="#main-content">{% translate 'К содержимому' %}</a>
     <div class="app-shell">
-        <header class="site-header" aria-label="Главная навигация">
-            <a class="brand" href="{% url 'core:home' %}" aria-label="ESEPTEP на главную">
+        <header class="site-header" aria-label="{% translate 'Главная навигация' %}">
+            <a class="brand" href="{% url 'core:home' %}" aria-label="{% translate 'ESEPTEP на главную' %}">
                 <span class="brand__mark">E</span>
                 <span class="brand__text">ESEPTEP</span>
             </a>
-            <nav class="site-nav" aria-label="Разделы">
-                <a href="{% url 'calculators:home' %}">Калькуляторы</a>
-                <a href="{% url 'marketplace:home' %}">Мастера</a>
-                <a href="{% url 'projects:home' %}">Проекты</a>
+            <nav class="site-nav" aria-label="{% translate 'Разделы' %}">
+                <a href="{% url 'calculators:home' %}"><span class="nav-label-full">{% translate 'Расчёт материалов' %}</span><span class="nav-label-short">{% if LANGUAGE_CODE == 'kk' %}Материалдар{% else %}Материалы{% endif %}</span></a>
+                <a href="{% url 'projects:upload' %}">{% if LANGUAGE_CODE == 'kk' %}Жоспар бойынша{% else %}По плану{% endif %}</a>
+                <a href="{% url 'marketplace:home' %}"><span class="nav-label-full">{% translate 'Ремонт под ключ' %}</span><span class="nav-label-short">{% if LANGUAGE_CODE == 'kk' %}Толық жөндеу{% else %}Под ключ{% endif %}</span></a>
+                <a class="site-nav__account" href="{% if request.user.profile.role == 'master' %}{% url 'accounts:dashboard_master' %}{% elif request.user.profile.role == 'supplier' %}{% url 'accounts:dashboard_supplier' %}{% else %}{% url 'accounts:dashboard_client' %}{% endif %}">{% if request.user.profile.role == 'master' or request.user.profile.role == 'supplier' %}{% translate 'Кабинет' %}{% elif LANGUAGE_CODE == 'kk' %}Жобаларым{% else %}Мои проекты{% endif %}</a>
             </nav>
+            <form class="language-switch" action="{% url 'set_language' %}" method="post" data-language-form>{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button name="language" value="kk" type="submit" lang="kk" {% if LANGUAGE_CODE == 'kk' %}aria-current="true"{% endif %}>{% translate 'ҚАЗ' %}</button><span aria-hidden="true">/</span><button name="language" value="ru" type="submit" lang="ru" {% if LANGUAGE_CODE == 'ru' %}aria-current="true"{% endif %}>{% translate 'РУС' %}</button></form>
             {% if request.user.is_authenticated %}
-            <a class="header-action" href="{% url 'accounts:logout' %}">Выйти</a>
+            <form class="header-session" method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="header-action" type="submit">{% translate 'Выйти' %}</button></form>
             {% else %}
-            <a class="header-action" href="{% url 'accounts:login' %}">Войти</a>
+            <a class="header-action header-session" href="{% url 'accounts:login' %}">{% translate 'Войти' %}</a>
             {% endif %}
         </header>
 
 
+        {% if contract_offline_mock %}<div class="demo-banner" role="note" data-offline-provider>{% if LANGUAGE_CODE == 'kk' %}Офлайн көрсетілім: ЖИ жауабы оқу үлгісі. OpenAI-ға нақты сұрау жіберілмейді.{% else %}Офлайн-показ: учебные ответы вместо ИИ. Реальных запросов в OpenAI нет.{% endif %}</div>
+        {% endif %}
         {% if messages %}
         <div class="toast-stack" aria-live="polite">
             {% for message in messages %}
@@ -41,28 +52,16 @@
 
         {% block breadcrumbs %}{% endblock %}
 
-        <main>
+        <main id="main-content">
             {% block content %}{% endblock %}
         </main>
     </div>
 
-    <a class="floating-whatsapp" href="https://wa.me/?text=ESEPTEP%20-%20нужна%20консультация%20по%20ремонту" aria-label="Написать в WhatsApp">WA</a>
-
-    <nav class="mobile-bottom-cta" aria-label="Быстрые действия">
-        <a class="mobile-bottom-cta__item" href="{% url 'core:home' %}">
-            <span>⌂</span>
-            <b>Главная</b>
-        </a>
-        <a class="mobile-bottom-cta__item mobile-bottom-cta__item--primary" href="{% url 'calculators:home' %}">
-            <span>+</span>
-            <b>Расчёт</b>
-        </a>
-        <a class="mobile-bottom-cta__item" href="{% url 'projects:home' %}">
-            <span>⇧</span>
-            <b>Проект</b>
-        </a>
-    </nav>
-
+    <script src="{% url 'javascript-catalog' %}"></script>
+    <script src="{% static 'js/language.js' %}" defer></script>
     <script src="{% static 'js/app.js' %}" defer></script>
+    <script src="{% static 'js/meeting-demo.js' %}" defer></script>
+    {% block extra_js %}{% endblock %}
+    <script src="{% static 'js/journey-file.js' %}" defer></script>
 </body>
 </html>

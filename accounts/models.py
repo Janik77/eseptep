@@ -129,6 +129,8 @@ class SupplierMaterial(models.Model):
     unit = models.CharField(max_length=30)
     price = models.DecimalField(max_digits=12, decimal_places=2)
     stock_status = models.CharField(max_length=120)
+    is_published = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
     delivery_time = models.CharField(max_length=120, blank=True)
 
     class Meta:
@@ -162,6 +164,14 @@ class ServiceRequest(models.Model):
         blank=True,
         related_name='service_requests',
     )
+    target_supplier = models.ForeignKey(
+        SupplierProfile, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='targeted_requests',
+    )
+    target_master = models.ForeignKey(MasterProfile, on_delete=models.PROTECT, null=True, blank=True, related_name='pilot_requests', editable=False)
+    pilot_key = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    whole_estimate = models.ForeignKey('SavedWholeEstimate', on_delete=models.PROTECT, null=True, blank=True, related_name='requests')
+    request_snapshot = models.JSONField(default=dict, blank=True, editable=False)
     request_type = models.CharField(max_length=20, choices=RequestType.choices)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.NEW)
     comment = models.TextField(blank=True)
@@ -169,6 +179,13 @@ class ServiceRequest(models.Model):
 
     class Meta:
         ordering = ('-created_at',)
+        constraints = [models.UniqueConstraint(
+            fields=['calculation', 'target_supplier'],
+            condition=models.Q(request_type='supplier', target_supplier__isnull=False),
+            name='one_supplier_request_per_saved_estimate',
+        ), models.UniqueConstraint(fields=['whole_estimate','target_supplier'],
+            condition=models.Q(whole_estimate__isnull=False, target_supplier__isnull=False),
+            name='one_supplier_request_per_whole_revision')]
         verbose_name = 'Заявка на сервис'
         verbose_name_plural = 'Заявки на сервис'
 
@@ -218,3 +235,52 @@ class SupplierResponse(models.Model):
 
     def __str__(self):
         return f'{self.supplier.company_name} → #{self.request_id}'
+
+
+class CalculationSubmission(models.Model):
+    """Durable deduplication receipt; legacy calculations need no backfill."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    nonce = models.UUIDField()
+    action = models.CharField(max_length=24)
+    fingerprint = models.CharField(max_length=64)
+    calculation = models.ForeignKey(Calculation, null=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['user', 'nonce', 'action'], name='unique_calculation_submission',
+        )]
+
+
+class EstimateExplanation(models.Model):
+    calculation = models.ForeignKey(Calculation, on_delete=models.PROTECT, related_name='ai_explanations')
+    language = models.CharField(max_length=2)
+    status = models.CharField(max_length=16, default='running')
+    text = models.TextField(blank=True)
+    model = models.CharField(max_length=80)
+    usage = models.JSONField(default=dict)
+    error_code = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['calculation', 'language'], name='unique_estimate_explanation_language')]
+
+
+class SavedWholeEstimate(models.Model):
+    """A client-project attachment of an immutable, explicitly selected revision."""
+    project = models.ForeignKey(ClientProject, on_delete=models.PROTECT, related_name='whole_estimates')
+    source = models.ForeignKey('projects.WholePlanEstimate', on_delete=models.PROTECT)
+    snapshot = models.JSONField(editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['project', 'source'], name='one_whole_revision_per_project')]
+
+
+class WholeSupplierOffer(models.Model):
+    """One immutable line-wise offer; no purchase or external notification."""
+    request = models.OneToOneField(ServiceRequest, on_delete=models.PROTECT, related_name='whole_offer')
+    supplier = models.ForeignKey(SupplierProfile, on_delete=models.PROTECT)
+    snapshot = models.JSONField(editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)

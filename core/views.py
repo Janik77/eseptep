@@ -1,4 +1,4 @@
-from django.shortcuts import render
+from core.localization import render
 from django.urls import reverse
 
 
@@ -16,8 +16,8 @@ def home(request):
         {
             'eyebrow': 'Мастера',
             'title': 'Ремонт под ключ',
-            'description': 'Пакеты работ, проверенные специалисты и быстрый переход к заявке.',
-            'cta': 'Смотреть услуги',
+            'description': 'Выберите пакет и оцените предварительный бюджет ремонта.',
+            'cta': 'Оценить бюджет',
             'url': reverse('masters'),
             'accent': 'amber',
             'icon': 'helmet',

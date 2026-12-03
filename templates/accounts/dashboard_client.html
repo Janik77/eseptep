@@ -1,98 +1,118 @@
-{% extends 'base.html' %}
-{% block title %}Кабинет клиента — ESEPTEP{% endblock %}
-{% block breadcrumbs %}<nav class="breadcrumbs"><a href="{% url 'core:home' %}">Главная</a><span>›</span><b>Кабинет клиента</b></nav>{% endblock %}
+{% extends 'base.html' %}{% load i18n eseptep_i18n %}
+{% block body_class %}journey journey--project{% endblock %}
+{% block title %}{% translate 'Кабинет клиента — ESEPTEP' %}{% endblock %}
+{% block breadcrumbs %}<nav class="breadcrumbs"><a href="{% url 'core:home' %}">{% translate 'Главная' %}</a><span>›</span><b>{% translate 'Кабинет клиента' %}</b></nav>{% endblock %}
 
 {% block content %}
+{% translate 'Без сообщения' as i18n_default_0 %}
+{% translate 'Без сообщения' as i18n_default_1 %}
 <section class="dashboard">
   <div class="dashboard-card">
-    <h1>Здравствуйте, {{ request.user.first_name|default:request.user.username }}!</h1>
-    <p>Город: <b>{{ profile.city|default:'—' }}</b> · Роль: <b>{{ profile.get_role_display }}</b></p>
+    <h1>{% translate 'Здравствуйте,' %} {{ request.user.first_name|default:request.user.username }}!</h1>
+    <p>{% translate 'Город:' %} <b>{{ profile.city|default:'—' }}</b> {% translate '· Роль:' %} <b>{{ profile.get_role_display|system_text }}</b></p>
   </div>
 
   <div class="dashboard-actions dashboard-card">
-    <a class="btn btn--primary" href="{% url 'calculators:home' %}">Новый расчёт</a>
-    <a class="btn btn--secondary" href="{% url 'projects:home' %}">Загрузить проект</a>
-    <a class="btn btn--secondary" href="{% url 'marketplace:home' %}">Найти мастера</a>
-    <a class="btn btn--secondary" href="{% url 'accounts:client_project_create' %}">Создать проект</a>
+    <a class="btn btn--primary" href="{% url 'calculators:home' %}">{% translate 'Новый расчёт' %}</a>
+    <a class="btn btn--secondary" href="{% url 'projects:home' %}">{% translate 'Загрузить проект' %}</a>
+    <a class="btn btn--secondary" href="{% url 'marketplace:home' %}">{% translate 'Расчёт ремонта под ключ' %}</a>
+    <a class="btn btn--secondary" href="{% url 'accounts:client_project_create' %}">{% translate 'Создать проект' %}</a>
   </div>
 
   <div class="dashboard-card">
-    <h2>Мои проекты</h2>
+    <h2>{% translate 'Мои проекты' %}</h2>
     <div class="dashboard-list">
       {% for project in projects %}
       <article class="dashboard-item">
-        <b>{{ project.title }}</b>
-        <p>{{ project.area_m2 }} м² · {{ project.rooms }} комн. · {{ project.get_status_display }}</p>
+        <b><a data-open-project href="{% url 'accounts:client_project' project.pk %}">{{ project.title }}</a></b>
+        <p>{{ project.area_m2 }} {% translate 'м² ·' %} {{ project.rooms }} {% translate 'комн. ·' %} {{ project.get_status_display|system_text }}</p>
         <small>{{ project.created_at|date:'d.m.Y' }}</small>
+        {% if project.floor_receipt %}
+          <p>{{ project.floor_stage.heading }}</p>
+          <div class="dashboard-actions">
+          {% if project.floor_stage.url and project.floor_stage.code != 'demo-ready' %}
+            <a class="btn btn--primary" {% if project.floor_stage.code == 'contract' %}data-open-contract{% endif %} href="{{ project.floor_stage.url }}">{{ project.floor_stage.label }}</a>
+          {% endif %}
+          <a class="btn {% if project.floor_stage.url and project.floor_stage.code != 'demo-ready' %}btn--secondary{% else %}btn--primary{% endif %}" data-reopen-estimate href="{% url 'accounts:whole_saved' project.floor_receipt.pk %}">{% if LANGUAGE_CODE == 'kk' %}Сақталған сметаны ашу{% else %}Открыть сохранённую смету{% endif %}</a>
+          </div>
+        {% endif %}
+        {% include 'repairs/_entry_link.html' with repair_project_pk=project.pk %}
       </article>
-      {% empty %}<div class="empty-state">Проектов пока нет.</div>{% endfor %}
+      {% empty %}<div class="empty-state">{% translate 'Проектов пока нет.' %}</div>{% endfor %}
     </div>
   </div>
 
   <div class="dashboard-card">
-    <h2>Мои сметы</h2>
+    <h2>{% translate 'Мои сметы' %}</h2>
     <div class="dashboard-list">
-      {% for calc in calculations %}
+      {% for saved in whole_estimates %}<article class="dashboard-item"><b>{{ saved.project.title }}</b><p>{{ saved.snapshot.known_area }} м² · {% if LANGUAGE_CODE == 'kk' %}Еден материалдары{% else %}Материалы для пола{% endif %}</p><a href="{% url 'accounts:whole_saved' saved.pk %}">{% if LANGUAGE_CODE == 'kk' %}Смета және дүкеннің жауабы{% else %}Смета и ответ магазина{% endif %}</a></article>{% endfor %}{% for calc in calculations %}
       <article class="dashboard-item">
         <b>{{ calc.calculator_slug }}</b>
-        <p>Материалы: {{ calc.materials_total }} ₸ · Работы: {{ calc.works_total }} ₸</p>
-        <strong>Итог: {{ calc.grand_total }} ₸</strong>
+        <p>{% translate 'Проект:' %} {{ calc.project.title }}{% if calc.result_data.selected_variant %} {% translate '· Вариант:' %} {{ calc.result_data.selected_variant_label|default:calc.result_data.selected_variant }}{% endif %}</p>
+        <a href="{% url 'accounts:calculation_detail' calc.pk %}">{% translate 'Открыть сохранённую смету' %}</a>
+        <p>{% translate 'Материалы:' %} {{ calc.materials_total|money }} {% translate '₸ · Работы:' %} {{ calc.works_total|money }} ₸</p>
+        <strong>{% translate 'Итог:' %} {{ calc.grand_total|money }} ₸</strong>
       </article>
-      {% empty %}<div class="empty-state">Смет пока нет.</div>{% endfor %}
+      {% empty %}{% if not whole_estimates %}<div class="empty-state">{% translate 'Смет пока нет.' %}</div>{% endif %}{% endfor %}
     </div>
   </div>
 
-  <div class="dashboard-card">
-    <h2>Мои заявки</h2>
+  <div class="dashboard-card" id="client-requests">
+    <h2>{% translate 'Мои заявки' %}</h2>
     <div class="dashboard-list">
       {% for req in service_requests %}
       <article class="dashboard-item">
-        <b>{{ req.get_request_type_display }}</b>
+        <b>{{ req.get_request_type_display|system_text }}</b><p>{{ req.request_snapshot.project_title|default:req.project.title }}</p>
+        {% if req.target_supplier_id %}<p>{{ req.target_supplier.company_name }} · <a href="{% url 'accounts:supplier_request_detail' req.pk %}">{% translate 'Открыть заявку' %} #{{ req.pk }}</a></p>{% endif %}
         <p>
-          <span class="status-badge status-badge--{{ req.status }}">{{ req.get_status_display }}</span>
+          <span class="status-badge status-badge--{{ req.status }}">{{ req.get_status_display|system_text }}</span>
           · {{ req.created_at|date:'d.m.Y' }}
         </p>
-        <small>Ответов мастеров: {{ req.master_responses_count }} · поставщиков: {{ req.supplier_responses_count }}</small>
+        {% if req.target_master_id %}<a data-turnkey-receipt href="{% url 'accounts:turnkey_request' req.pk %}">{% if req.status == 'responded' %}{% if LANGUAGE_CODE == 'kk' %}Шебердің жауабын ашу{% else %}Открыть ответ мастера{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Шеберге өтінімді ашу{% else %}Открыть запрос мастеру{% endif %}{% endif %}</a>{% elif req.whole_estimate_id %}{% if req.status == 'responded' %}<a href="{% url 'accounts:whole_request' req.pk %}">{% if LANGUAGE_CODE == 'kk' %}Дүкеннің жауабын ашу{% else %}Открыть ответ магазина{% endif %}</a>{% endif %}{% else %}<small>{% translate 'Ответов мастеров:' %} {{ req.master_responses_count }} {% translate '· поставщиков:' %} {{ req.supplier_responses_count }}</small>{% endif %}
       </article>
-      {% empty %}<div class="empty-state">Заявок пока нет.</div>{% endfor %}
+      {% empty %}<div class="empty-state">{% translate 'Заявок пока нет.' %}</div>{% endfor %}
     </div>
   </div>
 
   <div class="dashboard-card">
-    <h2>Ответы по моим заявкам</h2>
+    <h2>{% translate 'Ответы по моим заявкам' %}</h2>
 
-    <h3>Ответы мастеров</h3>
+    <h3>{% translate 'Ответы мастеров' %}</h3>
     <div class="dashboard-list">
       {% for response in master_responses %}
       <article class="dashboard-item">
         <b>{{ response.master.full_name }}</b>
-        <p>{{ response.master.specialization }} · ⭐ {{ response.master.rating }}</p>
-        <p>Цена от: ₸ {{ response.price_from }}</p>
-        <small>{{ response.message|default:'Без сообщения' }}</small>
-        <p><span class="status-badge status-badge--{{ response.request.status }}">{{ response.get_status_display }}</span></p>
+        <p>{{ response.master.specialization }} {% translate '· Отзывы пока не подтверждены' %}</p>
+        <p>{% translate 'Цена от: ₸' %} {{ response.price_from|money }}</p>
+        <small>{{ response.message|default:i18n_default_0 }}</small>
+        <p><span class="status-badge status-badge--{{ response.request.status }}">{{ response.get_status_display|system_text }}</span></p>
+        {% if response.status == 'pending' and response.request.status != 'accepted' and response.request.status != 'closed' and response.request.status != 'rejected' %}
         <div class="response-actions">
-          <form method="post">{% csrf_token %}<input type="hidden" name="response_type" value="master"><input type="hidden" name="response_id" value="{{ response.id }}"><button class="btn btn--primary" name="response_action" value="accept" type="submit">Принять</button></form>
-          <form method="post">{% csrf_token %}<input type="hidden" name="response_type" value="master"><input type="hidden" name="response_id" value="{{ response.id }}"><button class="btn btn--secondary" name="response_action" value="reject" type="submit">Отклонить</button></form>
+          <form method="post">{% csrf_token %}<input type="hidden" name="response_type" value="master"><input type="hidden" name="response_id" value="{{ response.id }}"><button class="btn btn--primary" name="response_action" value="accept" type="submit">{% translate 'Принять' %}</button></form>
+          <form method="post">{% csrf_token %}<input type="hidden" name="response_type" value="master"><input type="hidden" name="response_id" value="{{ response.id }}"><button class="btn btn--secondary" name="response_action" value="reject" type="submit">{% translate 'Отклонить' %}</button></form>
         </div>
+        {% endif %}
       </article>
-      {% empty %}<div class="empty-state">Ответов мастеров пока нет.</div>{% endfor %}
+      {% empty %}<div class="empty-state">{% translate 'Ответов мастеров пока нет.' %}</div>{% endfor %}
     </div>
 
-    <h3>Ответы поставщиков</h3>
+    <h3>{% translate 'Ответы поставщиков' %}</h3>
     <div class="dashboard-list">
       {% for response in supplier_responses %}
       <article class="dashboard-item">
         <b>{{ response.supplier.company_name }}</b>
-        <p>Итоговая цена: ₸ {{ response.total_price }}</p>
-        <small>{{ response.message|default:'Без сообщения' }}</small>
-        <p>Срок доставки: {{ response.delivery_time_label }}</p>
-        <p><span class="status-badge status-badge--{{ response.request.status }}">{{ response.get_status_display }}</span></p>
+        <p>{% translate 'Итоговая цена: ₸' %} {{ response.total_price }}</p>
+        <small>{{ response.message|default:i18n_default_1 }}</small>
+        <p>{% translate 'Срок доставки:' %} {{ response.delivery_time_label }}</p>
+        <p><span class="status-badge status-badge--{{ response.request.status }}">{{ response.get_status_display|system_text }}</span></p>
+        {% if response.status == 'pending' and response.request.status != 'accepted' and response.request.status != 'closed' and response.request.status != 'rejected' %}
         <div class="response-actions">
-          <form method="post">{% csrf_token %}<input type="hidden" name="response_type" value="supplier"><input type="hidden" name="response_id" value="{{ response.id }}"><button class="btn btn--primary" name="response_action" value="accept" type="submit">Принять</button></form>
-          <form method="post">{% csrf_token %}<input type="hidden" name="response_type" value="supplier"><input type="hidden" name="response_id" value="{{ response.id }}"><button class="btn btn--secondary" name="response_action" value="reject" type="submit">Отклонить</button></form>
+          <form method="post">{% csrf_token %}<input type="hidden" name="response_type" value="supplier"><input type="hidden" name="response_id" value="{{ response.id }}"><button class="btn btn--primary" name="response_action" value="accept" type="submit">{% translate 'Принять' %}</button></form>
+          <form method="post">{% csrf_token %}<input type="hidden" name="response_type" value="supplier"><input type="hidden" name="response_id" value="{{ response.id }}"><button class="btn btn--secondary" name="response_action" value="reject" type="submit">{% translate 'Отклонить' %}</button></form>
         </div>
+        {% endif %}
       </article>
-      {% empty %}<div class="empty-state">Ответов поставщиков пока нет.</div>{% endfor %}
+      {% empty %}<div class="empty-state">{% translate 'Ответов поставщиков пока нет.' %}</div>{% endfor %}
     </div>
   </div>
 </section>

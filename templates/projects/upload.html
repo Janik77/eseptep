@@ -1,91 +1,116 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load i18n eseptep_i18n static %}
+{% block body_class %}journey journey--upload{% endblock %}
 
-{% block title %}Загрузить проект — ESEPTEP{% endblock %}
+{% block title %}{% translate 'Загрузить проект — ESEPTEP' %}{% endblock %}
 
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}"><link rel="stylesheet" href="{% static 'css/floor-workspace.css' %}">{% endblock %}
 {% block content %}
 <section class="page-hero page-hero--compact project-upload-hero">
-    <span class="hero__badge">Загрузить проект</span>
-    <h1>Загрузите план квартиры</h1>
-    <p>Загрузите планировку, PDF или изображение. На MVP-этапе система подготовит демо-анализ и предварительную структуру расчёта.</p>
+    <h1>{% if LANGUAGE_CODE == 'kk' %}Жоспар бойынша есептеу{% else %}Рассчитать по плану{% endif %}</h1>
+    <p>{% if LANGUAGE_CODE == 'kk' %}Бөлмелер мен еден жабындарын таңдап, сатып алу тізімін алыңыз.{% else %}Уточните комнаты и покрытия, чтобы получить список материалов для пола.{% endif %}</p>
 </section>
 
-<section class="project-upload-layout" aria-label="Загрузка проекта">
-    <form class="calc-form project-upload-form" method="post" enctype="multipart/form-data">
+<nav class="journey-plan-links" aria-label="{% if LANGUAGE_CODE == 'kk' %}Жоспарды таңдау{% else %}Выбор плана{% endif %}">
+    <a class="btn btn--primary" href="#own-plan">{% translate 'Загрузить свой план' %}</a>
+    <a class="btn btn--secondary" href="#typical-plans" data-open-typical>{% if LANGUAGE_CODE == 'kk' %}Дайын жоспарды таңдау{% else %}Выбрать готовый план{% endif %}</a>
+</nav>
+
+
+<section class="project-upload-layout" aria-label="{% translate 'Загрузка проекта' %}">
+    <form id="own-plan" data-whole-submit class="calc-form project-upload-form" method="post" enctype="multipart/form-data">
         {% csrf_token %}
-        <input type="hidden" name="action" value="upload">
-        <label>
-            <span>Файл проекта</span>
-            <input type="file" name="file" accept="{{ allowed_upload_extensions }}" required>
-            <small>PDF, JPG, JPEG, PNG, WEBP, DWG</small>
-        </label>
-        <label>
-            <span>Комментарий</span>
-            <textarea name="comment" rows="4" placeholder="Например: нужна смета для ремонта под ключ"></textarea>
-        </label>
-        <button class="btn btn--primary" type="submit">Загрузить и проанализировать</button>
+        <input type="hidden" name="action" value="{% if plan_ai_state == 'unavailable' %}save_plan{% else %}upload_calculate{% endif %}">
+        <h2>{% if LANGUAGE_CODE == 'kk' %}Жоспарды жүктеңіз{% else %}Загрузите план{% endif %}</h2>
+        {{ upload_form.non_field_errors }}
+        {% if LANGUAGE_CODE == 'kk' %}{% translate 'PDF 12 бетке дейін · JPG, PNG, WEBP · 5 МБ дейін' as picker_formats %}{% else %}{% translate 'PDF до 12 стр. · JPG, PNG, WEBP · до 5 МБ' as picker_formats %}{% endif %}
+        {% include 'core/partials/file_picker.html' with file_input=upload_form.file file_id=upload_form.file.id_for_label file_format=picker_formats %}
+        {{ upload_form.file.errors }}
+        <p id="plan-file-selection-error" class="form-error" aria-live="polite" hidden></p>
+        {% if upload_form.comment.errors or upload_form.comment.value %}
+        <div class="journey-upload-comment">
+            {{ upload_form.comment.errors }}
+            <label for="{{ upload_form.comment.id_for_label }}">{{ upload_form.comment.label }}</label>
+            {{ upload_form.comment }}
+        </div>
+        {% endif %}
+        {% if plan_ai_state == 'live' %}
+        <p class="journey-submit-note" data-live-upload-disclosure>{% if LANGUAGE_CODE == 'kk' %}Түймені басқаннан кейін файл тану үшін OpenAI-ға жіберіледі. Тек жеке деректері жоқ жоспарды жүктеңіз.{% else %}По кнопке файл отправится в OpenAI для распознавания. Загружайте план без личных данных.{% endif %}</p>
+        {% elif plan_ai_state == 'demo' %}
+        <p class="journey-submit-note" data-fixture-upload-disclosure>{% if LANGUAGE_CODE == 'kk' %}Оқу үлгісінің жауабы қолданылады. Файл OpenAI-ға жіберілмейді.{% else %}Используется учебный ответ. Файл не отправляется в OpenAI.{% endif %}</p>
+        {% endif %}
+        <button class="btn btn--primary" type="submit">
+            {% if plan_ai_state == 'unavailable' %}
+                {% if LANGUAGE_CODE == 'kk' %}Жоспарды сақтап, аудандарды енгізу{% else %}Сохранить план и ввести площади{% endif %}
+            {% elif LANGUAGE_CODE == 'kk' %}Жүктеу және есептеу{% else %}Загрузить и рассчитать{% endif %}
+        </button>
+        <p class="whole-progress" role="status" hidden>{% if LANGUAGE_CODE == 'kk' %}Жоспарды өңдеп жатырмыз. Қайта басудың қажеті жоқ.{% else %}Обрабатываем план. Повторно нажимать не нужно.{% endif %}</p>
     </form>
 
-    <aside class="project-demo-note">
-        <b>AI_ANALYSIS_MODE = "{{ ai_analysis_mode }}"</b>
-        <p>Реальный ИИ пока не подключён. Сейчас работает честный demo-mode: файл сохраняется, а система показывает демо-структуру анализа.</p>
+    <aside class="journey-plan-rail">
+    {% include 'projects/floor_trial.html' %}
+    <div class="project-demo-note">
+        <h2>{% translate 'Вы контролируете исходные данные' %}</h2>
+        <p>{% if LANGUAGE_CODE == 'kk' %}Есептемес бұрын бөлмелерді, аудандарды және еден жабындарын өзгерте аласыз. Қабырғалар мен жұмыс құны бұл есепке кірмейді.{% else %}Перед расчётом можно исправить комнаты и площади и выбрать покрытие. Стены и стоимость работ в этот расчёт не входят.{% endif %}</p>
         {% if show_auth_save_cta %}
             <div class="auth-soft-cta auth-soft-cta--compact">
-                <p>Войдите или зарегистрируйтесь, чтобы привязать загрузку к личному кабинету.</p>
-                <div class="result-actions">
-                    <a class="btn btn--primary" href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Войти</a>
-                    <a class="btn btn--secondary" href="{% url 'accounts:register' %}">Регистрация</a>
-                </div>
+                <p>{% if LANGUAGE_CODE == 'kk' %}Аккаунтсыз бастауға болады. Нәтижеде «Сақтау» түймесін бассаңыз, есеп кіргеннен кейін кабинетте қалады.{% else %}Можно начать без аккаунта. Нажмите «Сохранить» в расчёте. После входа сохранённая смета будет в «Моих проектах».{% endif %}</p>
             </div>
         {% endif %}
+    </div>
     </aside>
 </section>
 
+<details id="typical-plans" class="typical-plans">
+    <summary>{% translate 'Выбрать типовую планировку' %}</summary>
+    <p>{% if LANGUAGE_CODE == 'kk' %}Дайын оқу есебі ашылады. Файл жүктеу және ЖИ сұрауы қажет емес.{% else %}Откроется готовый учебный расчёт. Загружать файл и запускать ИИ не нужно.{% endif %}</p>
+    <div class="typical-grid">
+        {% for plan in typical_plans %}
+        <article class="typical-card">
+            <a href="{% static plan.preview %}" target="_blank" rel="noopener" aria-label="{% translate 'Увеличить чертёж' %}: {{ plan.title|system_text }}">
+                <img src="{% static plan.preview %}" alt="{{ plan.title|system_text }}" loading="lazy" width="1400" height="1400">
+            </a>
+            <h3>{{ plan.title|system_text }}</h3>
+            <p>{{ plan.rooms }} {% translate 'комн.' %} · {{ plan.area }} {% translate 'м²' %}</p>
+            <form method="post" action="{% url 'projects:upload' %}">
+                {% csrf_token %}
+                <input type="hidden" name="sample" value="{{ plan.key }}">
+                {% if floor_project %}<input type="hidden" name="project" value="{{ floor_project.pk }}">{% endif %}
+                <button class="btn btn--secondary" type="submit">{% translate 'Открыть план' %}</button>
+            </form>
+        </article>
+        {% endfor %}
+    </div>
+</details>
+
+
 {% if upload %}
-<section class="project-analysis-card" aria-label="Демо-анализ проекта">
+<section class="project-analysis-card" aria-label="{% translate 'Загруженный проект' %}">
     <div class="success-state success-state--compact">
-        <span>Файл принят ✅</span>
-        <h2>{{ upload.file.name }}</h2>
-        <p>Demo-анализ сформирован. Статус: {{ upload.ai_status }}</p>
+        <span>{% translate 'Файл принят ✅' %}</span>
+        <h2>{{ upload.file.name }}</h2><p><a class="btn btn--primary" href="{% url 'projects:plan_review' upload.pk %}">{% translate 'От плана к смете' %}</a></p>
+        <a href="{% url 'projects:download' upload.pk %}">{% translate 'Скачать свой файл' %}</a>
+        <p>{% translate 'Файл сохранён. Анализ запускается только по вашей команде на следующем экране.' %}</p>
     </div>
-
-    <div class="analysis-grid">
-        <div><span>Тип объекта</span><b>{{ ai_summary.object_type }}</b></div>
-        <div><span>Статус</span><b>{{ ai_summary.status }}</b></div>
-    </div>
-
-    <div class="analysis-sections">
-        <h3>Обнаружены разделы для расчёта</h3>
-        <div>
-            {% for section in ai_summary.sections %}
-                <span>{{ section }}</span>
-            {% endfor %}
-        </div>
-    </div>
-
-    <p class="result-warning"><b>Следующий шаг:</b> {{ ai_summary.next_step }}</p>
 
     <form class="calc-form project-estimate-form" method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="estimate">
         <input type="hidden" name="upload_id" value="{{ upload.id }}">
-        <label>
-            <span>Площадь квартиры</span>
-            <input type="number" name="area" min="1" step="0.1" value="{{ upload.area|default:'' }}" required>
-        </label>
-        <label>
-            <span>Уровень ремонта</span>
-            <select name="repair_level">
-                {% for value,label in repair_levels %}
-                    <option value="{{ value }}" {% if upload.repair_level == value %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-            </select>
-        </label>
-        <button class="btn btn--primary" type="submit">Получить предварительный расчёт</button>
+        <input type="hidden" name="rate_version" value="{{ rate_config.version }}">
+        <h3>{% translate 'Ставки для нового расчёта' %}</h3>
+        {% include 'core/partials/rate_source.html' with configuration=rate_config %}
+        {{ estimate_form.as_p }}
+        <button class="btn btn--primary" type="submit">{% translate 'Получить предварительный расчёт' %}</button>
     </form>
 
     {% if estimate %}
-        <div class="grand-total project-estimate-total"><span>{{ estimate.repair_level }} · {{ estimate.area }} м²</span><strong>₸ {{ estimate.total }}</strong></div>
+        <h3>{% if upload.estimate_snapshot %}{% translate 'Сохранённый расчёт' %}{% else %}{% translate 'Историческая оценка по сохранённым параметрам' %}{% endif %}</h3>
+        {% include 'core/partials/rate_source.html' with configuration=estimate.configuration %}
+        <p>{{ estimate.area }} {% translate 'м²' %} × {{ estimate.rate_per_m2|money }} ₸/м²</p>
+        <div class="grand-total project-estimate-total"><span>{{ estimate.repair_level }} · {{ estimate.area }} {% translate 'м²' %}</span><strong>₸ {{ estimate.total|money }}</strong></div>
     {% endif %}
 </section>
 {% endif %}
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/whole-plan.js' %}" defer></script><script src="{% static 'js/plan-chooser.js' %}" defer></script>{% endblock %}

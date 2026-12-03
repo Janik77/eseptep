@@ -1,0 +1,47 @@
+.site-nav__account {
+    color: var(--orange);
+    font-weight: 700;
+}
+.nav-label-short {
+    display: none;
+}
+
+@media (max-width: 640px) {
+    .site-header {
+        gap: 0 8px;
+        padding: 8px 0 0;
+    }
+    .site-header .brand,
+    .site-header .header-action,
+    .site-header .language-switch button,
+    .site-header .site-nav a {
+        min-height: 44px;
+    }
+    .site-header .header-action,
+    .site-header .language-switch button,
+    .site-header .site-nav a {
+        min-width: 44px;
+    }
+    .site-header > .header-session {
+        margin-left: 0;
+    }
+    .site-header .language-switch {
+        gap: 1px;
+    }
+    .site-header .site-nav {
+        justify-content: space-between;
+        gap: 0 4px;
+        padding-top: 0;
+    }
+    .site-header .site-nav a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .nav-label-full {
+        display: none;
+    }
+    .nav-label-short {
+        display: inline;
+    }
+}

@@ -1,0 +1,74 @@
+{% extends 'base.html' %}{% load static eseptep_i18n repair_access %}
+{% block body_class %}journey journey--project{% endblock %}
+{% block title %}{{ project.title }} — ESEPTEP{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/project-hub.css' %}">{% endblock %}
+{% block breadcrumbs %}<nav aria-label="{% if LANGUAGE_CODE == 'kk' %}Бет жолы{% else %}Путь к странице{% endif %}" class="breadcrumbs"><a href="{% url 'accounts:dashboard_client' %}">{% if LANGUAGE_CODE == 'kk' %}Менің жобаларым{% else %}Мои проекты{% endif %}</a><span aria-hidden="true">›</span><b>{{ project.title }}</b></nav>{% endblock %}
+{% block content %}
+<section class="dashboard project-hub" data-client-project>
+  <header class="dashboard-card">
+    <p class="project-hub__eyebrow">{% if LANGUAGE_CODE == 'kk' %}Менің жобам{% else %}Мой проект{% endif %}</p>
+    <h1>{{ project.title }}</h1>
+    <p>{{ project.city }} · {{ project.area_m2|floatformat:"-2" }} м² · {% if LANGUAGE_CODE == 'kk' %}Бөлме саны{% else %}Комнат{% endif %}: {{ project.rooms }}</p>
+  </header>
+  <section class="dashboard-card" data-project-status="{{ stage.code }}">
+    <h2>{% if stage.translate_heading %}{{ stage.heading|system_text }}{% else %}{{ stage.heading }}{% endif %}</h2>
+    {% if stage.detail %}<p>{{ stage.detail }}</p>{% endif %}
+    {% if current %}
+      <p>
+        {% if current.hub_training %}<strong>{% if LANGUAGE_CODE == 'kk' %}Оқу өтінімі{% else %}Учебная заявка{% endif %} · </strong>{% endif %}
+        {% if current.hub_party %}{{ current.hub_party }} · {% endif %}
+        #{{ current.pk }} · <time datetime="{{ current.created_at|date:'c' }}">{{ current.created_at|date:"d.m.Y H:i" }}</time>
+      </p>
+      {% if stage.code == 'waiting' %}<p>{% if LANGUAGE_CODE == 'kk' %}Енді алушының жауабын күтеміз.{% else %}Следующий шаг за получателем. Ответ появится здесь.{% endif %}</p>{% endif %}
+    {% endif %}
+    {% if stage.code == 'demo-ready' %}
+      <form method="post" action="{{ stage.url }}">{% csrf_token %}<button class="btn btn--primary" type="submit" data-project-next>{{ stage.label }}</button></form>
+    {% elif stage.url %}<a class="btn btn--primary" data-project-next href="{{ stage.url }}">{{ stage.label }}</a>{% endif %}
+  </section>
+  {% if estimate or plan or documents %}
+  <div class="project-hub__summary">
+    {% if estimate %}
+    <section class="dashboard-card">
+      <h2>{% if LANGUAGE_CODE == 'kk' %}Соңғы смета{% else %}Последняя смета{% endif %}</h2>
+      <p>{{ estimate.title }} · <time datetime="{{ estimate.created_at|date:'c' }}">{{ estimate.created_at|date:"d.m.Y" }}</time></p>
+      {% if estimate.total != None %}
+      <p>{% if estimate.indicative %}{% if LANGUAGE_CODE == 'kk' %}Белгілі бағалар бойынша{% else %}По известным ценам{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Есеп бойынша{% else %}По расчёту{% endif %}{% endif %}: <strong>{{ estimate.total|money }} ₸</strong></p>
+      {% endif %}
+      {% if stage.url != estimate.url %}<a href="{{ estimate.url }}" data-project-estimate>{% if LANGUAGE_CODE == 'kk' %}Сметаны ашу{% else %}Открыть смету{% endif %}</a>{% endif %}
+    </section>
+    {% endif %}
+    {% if plan %}
+    <section class="dashboard-card">
+      <h2>{% if LANGUAGE_CODE == 'kk' %}Пәтер жоспары{% else %}План квартиры{% endif %}</h2>
+      <a class="project-hub__plan" href="{{ plan.url }}" data-project-plan>
+        <img src="{{ plan.image }}" alt="" onerror="this.hidden=true">
+        {% if LANGUAGE_CODE == 'kk' %}Жоспарды ашу{% else %}Открыть план{% endif %}
+      </a>
+    </section>
+    {% endif %}
+    {% if documents %}
+    <section class="dashboard-card">
+      <h2>{% if LANGUAGE_CODE == 'kk' %}Сақталған құжаттар{% else %}Сохранённые документы{% endif %}</h2>
+      <ul>{% for doc in documents %}<li><a href="{{ doc.url }}" data-project-document>{{ doc.title }}</a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if requests %}
+  <details class="dashboard-card">
+    <summary>{% if LANGUAGE_CODE == 'kk' %}Өтінімдер тарихы{% else %}История заявок{% endif %}</summary>
+    <ul>
+      {% for req in requests %}
+      <li><a href="{{ req.hub_url }}">#{{ req.pk }} · {{ req.get_request_type_display|system_text }}</a>
+        <span>{{ req.get_status_display|system_text }}</span>{% if req.hub_party %} · {{ req.hub_party }}{% endif %}
+        <time datetime="{{ req.created_at|date:'c' }}">{{ req.created_at|date:"d.m.Y" }}</time></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% may_open_repair request.user project.pk as repair_access %}
+  {% if repair_access %}
+  <a class="btn btn--secondary" data-repair-entry href="{% url 'repairs:detail' project.pk %}">{% if LANGUAGE_CODE == 'kk' %}Менің жөндеуім{% else %}Мой ремонт{% endif %}</a>
+  {% endif %}
+</section>
+{% endblock %}

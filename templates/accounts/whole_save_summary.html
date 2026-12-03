@@ -1,0 +1,6 @@
+{% load eseptep_i18n %}
+<div class="whole-save-context" data-save-summary>
+  <strong>{% if LANGUAGE_CODE == 'kk' %}Еден материалдарының сметасы{% else %}Смета материалов для пола{% endif %}</strong>
+  <div>{{ estimate_summary.known_area|money }} м²{% if priced_positions %} · {% if LANGUAGE_CODE == 'kk' %}Бағасы белгілі сома{% else %}Сумма по известным ценам{% endif %}: {{ estimate_summary.priced_subtotal|money }} ₸{% else %} · {% if LANGUAGE_CODE == 'kk' %}Баға әлі көрсетілмеген{% else %}Цены пока не указаны{% endif %}{% endif %}</div>
+  {% if unresolved_positions %}<div>{% if LANGUAGE_CODE == 'kk' %}Бағасын нақтылау қажет: {{ unresolved_positions }} позиция{% else %}Позиций без цены: {{ unresolved_positions }}{% endif %}</div>{% endif %}
+</div>

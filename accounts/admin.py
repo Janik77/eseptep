@@ -58,7 +58,7 @@ class SupplierProfileAdmin(admin.ModelAdmin):
 
 @admin.register(SupplierMaterial)
 class SupplierMaterialAdmin(admin.ModelAdmin):
-    list_display = ('name', 'supplier', 'category', 'unit', 'price', 'stock_status', 'delivery_time')
+    list_display = ('name', 'supplier', 'category', 'unit', 'price', 'is_published', 'updated_at')
     list_filter = ('category', 'stock_status', 'supplier__city')
     search_fields = ('name', 'supplier__company_name', 'category', 'supplier__city')
     ordering = ('name',)
@@ -71,6 +71,14 @@ class ServiceRequestAdmin(admin.ModelAdmin):
     search_fields = ('client__username', 'client__email', 'project__title', 'comment')
     readonly_fields = ('created_at',)
     ordering = ('-created_at',)
+
+    def get_readonly_fields(self, request, obj=None):
+        # Whole-estimate associations are created only by the owner-confirmed workflow.
+        fields = super().get_readonly_fields(request, obj) + ('whole_estimate', 'target_master', 'pilot_key')
+        if obj and (obj.whole_estimate_id or obj.target_master_id):
+            fields += ('client', 'project', 'target_supplier', 'request_type', 'calculation', 'request_snapshot')
+        return fields
+
 
 
 @admin.register(MasterResponse)

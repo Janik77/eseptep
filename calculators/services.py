@@ -1,10 +1,14 @@
+from accounts.identifiers import parse_positive_id
 """Server-side calculator services for ESEPTEP."""
 
 from math import ceil, sqrt
+from django.db import transaction
 
-from accounts.models import Calculation, ClientProject
+from accounts.models import Calculation, ClientProject, UserProfile
+from django.core.exceptions import PermissionDenied, ValidationError
 
 from .definitions import SEGMENTS
+from .validation import validate_calculator_input
 
 SEGMENT_ALIASES = {'econom': 'economy'}
 PLAIN_REFERENCE = {'label': 'Предварительно', 'material': 1.0, 'labor': 0}
@@ -18,8 +22,18 @@ def to_float(value, default):
         return default
 
 
-def calculate_materials(calculator, form_data):
+def calculate_materials(calculator, form_data, *, recipe=None):
     """Calculate material quantities on the server."""
+    result = calculate_base(calculator, form_data)
+    from .material_recipes import active_rules, apply
+    slug = calculator['slug']
+    version, rules = active_rules(slug) if recipe is None else recipe
+    return apply(slug, calculator, result, version, rules)
+
+
+def calculate_base(calculator, form_data):
+    """Unpublished reference kit, used by the editor and catalog validation."""
+    form_data = validate_calculator_input(calculator, form_data)
     calculators = {
         'demontazh': _calculate_demontazh,
         'elektrika': _calculate_elektrika,
@@ -38,19 +52,33 @@ def calculate_materials(calculator, form_data):
     return calculator_func(calculator, form_data)
 
 
-def save_calculation_for_user(user, slug, result):
-    """Persist a server-calculated estimate for the authenticated client."""
-    project = user.client_projects.order_by('-created_at').first()
+def save_calculation_for_user(user, slug, result, project_id=None):
+    """Save only to an explicitly selected, owned, editable client project."""
+    if not user.is_authenticated or getattr(getattr(user, 'profile', None), 'role', None) != UserProfile.Role.CLIENT:
+        raise PermissionDenied('Сохранять расчёты может только клиент.')
+    return _persist_calculation(user, slug, result, project_id)
+
+
+@transaction.atomic
+def _persist_calculation(user, slug, result, project_id):
+    # Lock before any transactional SELECT to avoid SQLite read-to-write upgrade.
+    from .pricing import validate_snapshot_version
+    validate_snapshot_version(result)
+    from .self_level_parameters import validate_snapshot
+    validate_snapshot(slug, result)
+    from .demolition_parameters import validate_snapshot as validate_film_snapshot
+    validate_film_snapshot(slug, result)
+    from .material_recipes import validate_snapshot as validate_recipe_snapshot
+    validate_recipe_snapshot(slug, result)
+    project_id = parse_positive_id(project_id)
+    if project_id is None:
+        raise ValidationError('Выберите проект для сохранения расчёта.')
+    project = ClientProject.objects.filter(
+        pk=project_id, user=user,
+        status__in=[ClientProject.Status.DRAFT, ClientProject.Status.CALCULATED],
+    ).first()
     if project is None:
-        project = ClientProject.objects.create(
-            user=user,
-            title=f'Проект {slug}',
-            city=getattr(user.profile, 'city', '') or 'Не указан',
-            area_m2=result['meta']['area'],
-            rooms=result['meta']['rooms'],
-            repair_segment=result['meta']['segment'],
-            status=ClientProject.Status.CALCULATED,
-        )
+        raise ValidationError('Выберите доступный проект: черновик или рассчитанный проект.')
 
     calculation = Calculation.objects.create(
         project=project,
@@ -63,9 +91,14 @@ def save_calculation_for_user(user, slug, result):
         works_total=result['labor_total'],
         grand_total=result['grand_total'],
         result_data={
+            'admin_quote': result.get('admin_quote'),
+            'plan_source': result.get('plan_source', {}),
+            'parameter_snapshot': result.get('parameter_snapshot'),
+            'recipe_snapshot': result.get('recipe_snapshot'),
             'materials': result['materials'],
             'variants': result.get('variants'),
             'selected_variant': result.get('selected_variant'),
+            'selected_variant_label': result.get('selected_variant_label'),
             'totals': result.get('totals', {
                 'materials_total': result['materials_total'],
                 'grand_total': result['grand_total'],
@@ -91,7 +124,9 @@ def _calculate_demontazh(calculator, form_data):
     demolition_type = form_data.get('demolition_type') or form_data.get('type', 'partial')
     selected_variant = form_data.get('selected_variant', 'optimal')
 
-    film_m2 = ceil(area * 1.2)
+    from .demolition_parameters import current_parameters
+    parameters = current_parameters()
+    film_m2 = ceil(area * float(parameters['consumption']))
     tape = max(1, ceil(area / 25))
     gloves = max(1, ceil(area / 30))
     truck = max(1, ceil(area / 45))
@@ -143,7 +178,9 @@ def _calculate_demontazh(calculator, form_data):
             _variant_row('Контейнер для строительного мусора', container, 'шт', 120000),
         ]),
     }
-    return _build_variant_result(calculator, variants, selected_variant, form_data, area, 1, 1, f"{calculator['title']} · {area:g} м² · {demolition_type}")
+    result = _build_variant_result(calculator, variants, selected_variant, form_data, area, 1, 1, f"{calculator['title']} · {area:g} м² · {demolition_type}")
+    result['parameter_snapshot'] = parameters
+    return result
 
 
 ELECTRIC_COMFORT_PRICES = {
@@ -295,9 +332,8 @@ def _calculate_elektrika(calculator, form_data):
     area = to_float(form_data.get('area'), 0)
     rooms = max(1, int(to_float(form_data.get('rooms'), 1)))
     selected_variant = form_data.get('selected_variant', 'comfort')
-    matrix_key = (round(area), rooms)
+    matrix_key = (area, rooms)
     reference = ELECTRIC_REFERENCE_MATRIX.get(matrix_key)
-    exact_match = reference is not None and area == matrix_key[0]
     if reference is None:
         reference = _nearest_electric_reference(area, rooms)
         quantities = _scaled_electric_quantities(area, rooms, reference)
@@ -323,8 +359,6 @@ def _calculate_elektrika(calculator, form_data):
     for key, settings in variant_settings.items():
         rows = _electric_rows(calculator, quantities, settings['price'])
         variant = _variant(key, settings['title'], settings['description'], rows)
-        if exact_match:
-            variant['total'] = variant['reference_total'] = variant_totals[key]
         variants[key] = variant
 
     return _build_variant_result(calculator, variants, selected_variant, form_data, area, rooms, 1, f"{calculator['title']} · {area:g} м² · {rooms} комн.")
@@ -665,7 +699,7 @@ def _calculate_gipsokarton(calculator, form_data):
     ]
     comfort_total = sum(material['reference_total'] for material in comfort_materials)
 
-    exact_key = (round(area), rooms)
+    exact_key = (area, rooms)
     is_exact_reference = exact_key in DRYWALL_REFERENCE_MATRIX[construction_type]
     area_ratio = area / reference_key[0] if reference_key[0] else 1
     total_ratio = 1 if is_exact_reference else area_ratio
@@ -677,9 +711,6 @@ def _calculate_gipsokarton(calculator, form_data):
         'comfort': _variant('comfort', 'Комфорт', DRYWALL_VARIANT_DESCRIPTIONS['comfort'], comfort_materials),
         'business': _drywall_variant_from_comfort('business', 'Бизнес', DRYWALL_VARIANT_DESCRIPTIONS['business'], comfort_materials, business_total, comfort_total),
     }
-    if is_exact_reference:
-        variants['comfort']['total'] = reference['totals']['comfort']
-        variants['comfort']['reference_total'] = reference['totals']['comfort']
 
     gipsokarton_form_data = {
         **form_data,
@@ -733,15 +764,10 @@ def _drywall_quantities(reference_materials, area, perimeter, reference_key, ref
 def _drywall_variant_from_comfort(key, title, description, comfort_materials, target_total, comfort_total):
     ratio = target_total / comfort_total if comfort_total else 1
     materials = []
-    running_total = 0
-    for index, material in enumerate(comfort_materials):
+    for material in comfort_materials:
         quantity = material['quantity']
         price = round(material['reference_price'] * ratio)
         row_total = round(quantity * price)
-        if index == len(comfort_materials) - 1:
-            row_total = target_total - running_total
-            price = round(row_total / quantity, 2) if quantity else 0
-        running_total += row_total
         materials.append({
             'title': material['title'],
             'quantity': quantity,
@@ -769,7 +795,10 @@ SELF_LEVEL_AREA_DEPENDENT = {'primer', 'beacons', 'damper', 'staples'}
 def _calculate_nalivnoy_pol(calculator, form_data):
     area = to_float(form_data.get('area'), 0)
     thickness = max(to_float(form_data.get('thickness'), 2), 0)
-    total_consumption = area * thickness * 15
+    from .self_level_parameters import current_parameters
+    parameters = current_parameters()
+    # Preserve existing floating-point operation order and ceil(/25) policy.
+    total_consumption = area * thickness * float(parameters['consumption'])
     mixture_bags = ceil(total_consumption / 25) if total_consumption > 0 else 0
     reference_key, reference = _self_level_reference(area, thickness)
     is_exact_reference = reference_key in SELF_LEVEL_REFERENCE_MATRIX and area == reference_key[0] and thickness == reference_key[1]
@@ -791,8 +820,6 @@ def _calculate_nalivnoy_pol(calculator, form_data):
         _self_level_row(calculator, 'Скобы', quantities['staples']),
         _self_level_row(calculator, 'Мусорные мешки', quantities['trash_bags']),
     ]
-    if is_exact_reference:
-        _adjust_self_level_total(materials, reference['total'])
 
     self_level_form_data = {
         **form_data,
@@ -803,7 +830,7 @@ def _calculate_nalivnoy_pol(calculator, form_data):
         ],
         '_price_note': 'Цены ориентировочные',
     }
-    return _build_result(
+    result = _build_result(
         calculator,
         materials,
         self_level_form_data,
@@ -814,6 +841,9 @@ def _calculate_nalivnoy_pol(calculator, form_data):
         _plain_segment(),
         f"{calculator['title']} · {area:g} м² · {thickness:g} см",
     )
+
+    result['parameter_snapshot'] = parameters
+    return result
 
 
 def _self_level_reference(area, thickness):
@@ -839,12 +869,8 @@ def _self_level_row(calculator, title, quantity):
 
 
 def _adjust_self_level_total(materials, target_total):
-    current_total = sum(round(material['quantity'] * material['reference_price']) for material in materials)
-    delta = target_total - current_total
-    if delta == 0:
-        return
-    adjustable = next((material for material in materials if material['title'] == 'Валик' and material['quantity'] == 1), materials[-1])
-    adjustable['reference_price'] = round(adjustable['reference_price'] + delta)
+    """Report legacy budget difference without disguising it as a material price."""
+    return target_total - sum(round(row['quantity'] * row['reference_price']) for row in materials)
 
 
 TILE_ZONE_LABELS = {
@@ -953,7 +979,7 @@ def _calculate_plitka(calculator, form_data):
 
     reference_key, reference = _tile_reference(area, zone, tile_format)
     area_ratio = area / reference_key[0] if reference_key[0] else 1
-    exact_key = (round(area), zone, tile_format)
+    exact_key = (area, zone, tile_format)
     is_exact_reference = exact_key in TILE_REFERENCE_MATRIX
     comfort_materials = _tile_comfort_materials(reference['materials'], area_ratio, is_exact_reference)
     comfort_total = sum(material['reference_total'] for material in comfort_materials)
@@ -966,9 +992,17 @@ def _calculate_plitka(calculator, form_data):
         'comfort': _variant('comfort', 'Комфорт', TILE_VARIANT_DESCRIPTIONS['comfort'], comfort_materials),
         'business': _drywall_variant_from_comfort('business', 'Бизнес', TILE_VARIANT_DESCRIPTIONS['business'], comfort_materials, business_total, comfort_total),
     }
-    if is_exact_reference:
-        variants['comfort']['total'] = reference['totals']['comfort']
-        variants['comfort']['reference_total'] = reference['totals']['comfort']
+
+    # Explain purchase rounding without changing the existing quantity formula.
+    for variant in variants.values():
+        for row, reference_row in zip(variant['materials'], reference['materials']):
+            raw_quantity = reference_row[1] if is_exact_reference else reference_row[1] * area_ratio
+            row['quantity_basis'] = {
+                'mode': 'reference' if is_exact_reference else 'ceiling',
+                'unrounded': format(raw_quantity, '.4f').rstrip('0').rstrip('.'),
+                'reference_area': format(reference_key[0], 'g'),
+                'area': format(area, 'g'),
+            }
 
     tile_form_data = {
         **form_data,
@@ -977,7 +1011,7 @@ def _calculate_plitka(calculator, form_data):
         '_metrics': [
             {'label': 'Зона', 'value': TILE_ZONE_LABELS[zone], 'unit': ''},
             {'label': 'Формат плитки', 'value': TILE_FORMAT_LABELS[tile_format], 'unit': ''},
-            {'label': 'Площадь укладки', 'value': _round_quantity(area), 'unit': 'м²'},
+            {'label': 'Площадь укладки', 'value': int(area) if area.is_integer() else area, 'unit': 'м²'},
             {'label': 'Грунтовка', 'value': '250 г/м² на 1 слой', 'unit': ''},
             {'label': 'Клей', 'value': '5–6.5 кг/м²' if tile_format == 'large' else '4–5 кг/м²', 'unit': ''},
         ],
@@ -996,10 +1030,9 @@ def _calculate_plitka(calculator, form_data):
 
 
 def _tile_reference(area, zone, tile_format):
-    key = min(
-        TILE_REFERENCE_MATRIX,
-        key=lambda item: abs(item[0] - area) + (0 if item[1] == zone else 100) + (0 if item[2] == tile_format else 50),
-    )
+    # Never substitute a different application zone or tile format for proximity.
+    candidates = [key for key in TILE_REFERENCE_MATRIX if key[1:] == (zone, tile_format)]
+    key = min(candidates, key=lambda item: abs(item[0] - area))
     return key, TILE_REFERENCE_MATRIX[key]
 
 
@@ -1109,7 +1142,7 @@ def _flooring_materials(covering_type, direct_area, plinth, trash_bags):
 
 
 def _build_flooring_result(calculator, materials, form_data, area, summary, warning, exact_total=None):
-    reference_total = exact_total if exact_total is not None else sum(material['reference_total'] for material in materials)
+    reference_total = sum(material['reference_total'] for material in materials)
     saved_list = '\n'.join(
         f"{index}. {material['title']} — {material['quantity']} {material['unit']}"
         for index, material in enumerate(materials, start=1)
@@ -1274,20 +1307,16 @@ def _painting_materials(reference_materials, area_ratio, variant_coefficient, ta
     for title, quantity, unit, price in reference_materials:
         scaled_quantity = max(1, ceil(quantity * area_ratio * variant_coefficient))
         materials.append(_variant_row(title, scaled_quantity, unit, price))
-    _adjust_variant_rows_total(materials, target_total)
     return materials
 
 
 def _adjust_variant_rows_total(materials, target_total):
-    current_total = sum(material['reference_total'] for material in materials)
-    delta = target_total - current_total
-    if delta == 0 or not materials:
-        return
-    adjustable = next((material for material in materials if material['quantity'] == 1), materials[0])
-    adjustable['reference_total'] += delta
-    adjustable['total'] = adjustable['reference_total']
-    adjustable['reference_price'] = round(adjustable['reference_total'] / adjustable['quantity'], 2) if adjustable['quantity'] else 0
-    adjustable['price'] = adjustable['reference_price']
+    """Report a legacy budget difference; never modify quantities or prices.
+
+    Preserved for callers auditing old reference totals. A target budget does not
+    establish a material price, discount, or construction norm.
+    """
+    return target_total - sum(material['reference_total'] for material in materials)
 
 
 CEILING_REFERENCE_TOTALS = {
@@ -1345,9 +1374,6 @@ def _calculate_natyazhnoy_potolok(calculator, form_data):
         'comfort': _variant('comfort', 'Комфорт', CEILING_VARIANT_DESCRIPTIONS['comfort'], comfort_materials),
         'business': _ceiling_variant_from_comfort('business', 'Бизнес', comfort_materials, business_total),
     }
-    if is_exact_reference:
-        variants['comfort']['total'] = reference_totals['comfort']
-        variants['comfort']['reference_total'] = reference_totals['comfort']
 
     ceiling_form_data = {
         **form_data,
@@ -1382,7 +1408,6 @@ def _ceiling_variant_from_comfort(key, title, comfort_materials, target_total):
         _variant_row(material['title'], max(1, ceil(material['quantity'] * coefficient)), material['unit'], material['reference_price'])
         for material in comfort_materials
     ]
-    _adjust_variant_rows_total(materials, target_total)
     return _variant(key, title, CEILING_VARIANT_DESCRIPTIONS[key], materials)
 
 
@@ -1476,9 +1501,6 @@ def _calculate_teplyy_pol(calculator, form_data):
         'comfort': _variant('comfort', 'Комфорт', WARM_FLOOR_VARIANT_DESCRIPTIONS['comfort'], comfort_materials),
         'business': _warm_floor_variant_from_comfort('business', 'Бизнес', comfort_materials, business_total),
     }
-    if is_exact_reference:
-        variants['comfort']['total'] = reference_totals['comfort']
-        variants['comfort']['reference_total'] = reference_totals['comfort']
 
     metrics = [
         {'label': 'Тип системы', 'value': WARM_FLOOR_TYPE_LABELS[floor_type], 'unit': ''},
@@ -1547,7 +1569,6 @@ def _warm_floor_variant_from_comfort(key, title, comfort_materials, target_total
         _variant_row(material['title'], max(1, ceil(material['quantity'] * coefficient)), material['unit'], material['reference_price'])
         for material in comfort_materials
     ]
-    _adjust_variant_rows_total(materials, target_total)
     return _variant(key, title, WARM_FLOOR_VARIANT_DESCRIPTIONS[key], materials)
 
 
@@ -1580,6 +1601,8 @@ def _variant(key, title, description, materials, extra=0):
         'total': total,
         'reference_total': total,
         'extra': extra_total,
+        'materials_total': total - extra_total,
+        'extra_label': 'Дополнительная сумма пакета (состав не указан)',
     }
 
 
@@ -1598,11 +1621,12 @@ def _build_variant_result(calculator, variants_by_key, selected_key, form_data, 
     return {
         'materials': materials,
         'materials_count': len(materials),
-        'reference_total': selected['total'],
+        'reference_total': selected['materials_total'],
         'reference_labor_total': 0,
         'reference_grand_total': selected['total'],
-        'materials_total': selected['total'],
+        'materials_total': selected['materials_total'],
         'labor_total': 0,
+        'additional_total': selected['extra'],
         'grand_total': selected['total'],
         'segment_label': 'Предварительно',
         'summary': summary,
@@ -1620,14 +1644,15 @@ def _build_variant_result(calculator, variants_by_key, selected_key, form_data, 
         'selected_variant_description': selected['description'],
         'variant_heading': ' / '.join(variant['title'] for variant in ordered_variants),
         'totals': {
-            'materials_total': selected['total'],
+            'materials_total': selected['materials_total'],
             'grand_total': selected['total'],
+            'additional_total': selected['extra'],
         },
         'meta': {
             'area': area,
             'thickness': thickness,
             'rooms': rooms,
-            'segment': 'comfort',
+            'segment': selected_key if selected_key in {'economy', 'comfort', 'business'} else 'comfort',
             'selected_variant': selected_key,
             'input': dict(form_data),
         },
@@ -1638,10 +1663,16 @@ def _build_result(calculator, materials, form_data, area, rooms, thickness, segm
     reference_total = 0
     result_materials = []
     for material in materials:
-        reference_price = round(material['reference_price'] * segment['material'])
-        reference_row_total = round(material['quantity'] * reference_price)
+        if 'material_key' in material:
+            reference_price = material['reference_price']
+            reference_row_total = material['reference_total']
+        else:
+            reference_price = round(material['reference_price'] * segment['material'])
+            reference_row_total = round(material['quantity'] * reference_price)
         reference_total += reference_row_total
         result_materials.append({
+            **({'material_key': material['material_key'], 'configured_rule': material['configured_rule']}
+               if 'material_key' in material else {}),
             'title': material['title'],
             'quantity': material['quantity'],
             'unit': material['unit'],

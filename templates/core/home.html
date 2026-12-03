@@ -1,48 +1,20 @@
-{% extends 'base.html' %}
-
+{% extends 'base.html' %}{% load i18n static %}
+{% block body_class %}journey journey--home{% endblock %}
 {% block content %}
-<section class="hero hero--renovation hero--compact-home" aria-labelledby="hero-title">
-    <div class="hero__photo" data-parallax-bg aria-hidden="true"></div>
-    <div class="hero__overlay" aria-hidden="true"></div>
-    <div class="hero__content">
-        <h1 id="hero-title">Рассчитайте ремонт квартиры за 1 минуту</h1>
-        <p class="hero__lead">Материалы, мастера и ремонт под ключ в одном сервисе</p>
+<section class="planning-intro">
+    <div>
+        <p class="eyebrow">{% if LANGUAGE_CODE == 'kk' %}Жөндеуді жоспарлау{% else %}Планирование ремонта{% endif %}</p>
+        <h1>{% translate 'Планируйте ремонт проще' %}</h1>
+        <p>{% translate 'Рассчитайте материалы, оцените бюджет или начните с плана квартиры.' %}</p>
+    </div>
+    <div class="journey-home-paper" aria-hidden="true">
+        <img src="{% static 'img/floor-trial-40.svg' %}" width="144" height="108" alt="">
     </div>
 </section>
-
-<section id="mvp-cards" class="feature-section" aria-labelledby="feature-title">
-    <div class="section-heading">
-        <p class="section-heading__eyebrow">Главные возможности</p>
-        <h2 id="feature-title">Выберите первый шаг</h2>
-    </div>
-
-    <div class="cards-slider" data-slider>
-        <div class="cards-track" data-slider-track tabindex="0" aria-label="Сценарии ESEPTEP">
-            {% for card in feature_cards %}
-                <article class="feature-card">
-                    <div class="feature-card__icon feature-card__icon--{{ card.icon }}" aria-hidden="true"></div>
-                    <div class="feature-card__topline">
-                        <span>{{ forloop.counter|stringformat:'02d' }}</span>
-                        <small>{{ card.eyebrow }}</small>
-                    </div>
-                    <h3>{{ card.title }}</h3>
-                    <p>{{ card.description }}</p>
-                    <a class="feature-card__link" href="{{ card.url }}">{{ card.cta }}</a>
-                </article>
-            {% endfor %}
-        </div>
-        <div class="slider-dots" aria-hidden="true">
-            {% for card in feature_cards %}
-                <button class="slider-dot{% if forloop.first %} is-active{% endif %}" type="button" data-slide-dot="{{ forloop.counter0 }}"></button>
-            {% endfor %}
-        </div>
-    </div>
+<section class="direction-grid" aria-label="{% translate 'С чего начать' %}">
+<article class="direction-card"><span class="direction-icon" aria-hidden="true">{% include 'calculators/partials/work_icon.html' with icon='tile' %}</span><h2>{% if LANGUAGE_CODE == 'kk' %}Материалдарды есептеу{% else %}Посчитать материалы{% endif %}</h2><p>{% if LANGUAGE_CODE == 'kk' %}Жұмыс түрі мен өлшемдерді енгізіп, сатып алу тізімін алыңыз.{% else %}Выберите вид работ и размеры, чтобы получить список покупок.{% endif %}</p><a class="btn btn--primary" href="{% url 'calculators:home' %}">{% translate 'Выбрать работы' %}<span aria-hidden="true">→</span></a></article>
+<article class="direction-card"><span class="direction-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M12 17v-6m-3 3 3-3 3 3"/></svg></span><h2>{% if LANGUAGE_CODE == 'kk' %}Жоспар бойынша есептеу{% else %}Рассчитать по плану{% endif %}</h2><p>{% if LANGUAGE_CODE == 'kk' %}Өз жоспарыңызды жүктеңіз немесе оқу жоспарымен байқап көріңіз. Еденге қажет материалдарды біліңіз.{% else %}Загрузите свой план или попробуйте на учебном. Узнаете, что купить для пола.{% endif %}</p><a class="btn btn--primary" href="{% url 'projects:upload' %}">{% if LANGUAGE_CODE == 'kk' %}Жоспарды ашу{% else %}Открыть планы{% endif %}<span aria-hidden="true">→</span></a></article>
+<article class="direction-card"><span class="direction-icon" aria-hidden="true">{% include 'calculators/partials/work_icon.html' with icon='door' %}</span><h2>{% if LANGUAGE_CODE == 'kk' %}Толық жөндеуді бағалау{% else %}Оценить ремонт под ключ{% endif %}</h2><p>{% translate 'Предварительно оцените бюджет ремонта по площади квартиры.' %}</p><a class="btn btn--primary" href="{% url 'marketplace:home' %}">{% translate 'Оценить бюджет' %}<span aria-hidden="true">→</span></a></article>
 </section>
-
-<section class="skeleton-section" aria-label="Будущие API-разделы">
-    <div class="skeleton-section__head">
-        <span class="skeleton-title">Скоро: цены поставщиков</span>
-        <span class="skeleton-status">Отдельный этап после расчёта материалов</span>
-    </div>
-</section>
+<section class="home-help"><div><h2>{% translate 'От параметров к решению' %}</h2><p>{% translate 'Сравните варианты, скопируйте список или сохраните расчёт в своём проекте.' %}</p></div><p class="disclaimer">{% if LANGUAGE_CODE == 'kk' %}Есеп пен бағалар алдын ала берілген. Сатып алмас бұрын көлемді шебермен, бағаны дүкенмен нақтылаңыз.{% else %}Расчёты и цены предварительные. Перед закупкой уточните объёмы с мастером, а цены с магазином.{% endif %}</p></section>
 {% endblock %}

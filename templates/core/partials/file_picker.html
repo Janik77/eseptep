@@ -1,0 +1,22 @@
+{% load static %}
+<div class="journey-file" data-file-picker
+     data-ready="{% if LANGUAGE_CODE == 'kk' %}Файл таңдалды{% else %}Файл выбран{% endif %}"
+     data-removed="{% if LANGUAGE_CODE == 'kk' %}Файл өшірілді{% else %}Файл убран{% endif %}"
+     data-one="{% if LANGUAGE_CODE == 'kk' %}Бір файл таңдаңыз.{% else %}Выберите один файл.{% endif %}">
+    <label class="journey-file__zone" for="{{ file_id }}">
+        <span class="journey-file__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg></span>
+        <span class="journey-file__content">
+            <span class="journey-file__pick">{% if LANGUAGE_CODE == 'kk' %}Файлды таңдау{% else %}Выбрать файл{% endif %}</span>
+            <span class="journey-file__replace">{% if LANGUAGE_CODE == 'kk' %}Басқа файл таңдау{% else %}Заменить файл{% endif %}</span>
+            <span class="journey-file__drag" aria-hidden="true">{% if LANGUAGE_CODE == 'kk' %}немесе осы жерге сүйреңіз{% else %}или перетащите сюда{% endif %}</span>
+            <span class="journey-file__format" id="{{ file_id }}-format">{{ file_format }}</span>
+        </span>
+        {% if file_input %}{{ file_input }}{% else %}<input type="file" id="{{ file_id }}" name="{{ file_name }}" accept=".docx,.pdf" required>{% endif %}
+    </label>
+    <div class="journey-file__selected" data-file-chosen hidden>
+        <span data-file-name dir="auto"></span>
+        <button class="btn btn--secondary journey-file__remove" data-file-remove type="button">{% if LANGUAGE_CODE == 'kk' %}Алып тастау{% else %}Убрать{% endif %}</button>
+    </div>
+    <p class="journey-file__status sr-only" data-file-status role="status" aria-live="polite"></p>
+    <p class="journey-file__error" id="{{ file_id }}-drop-error" data-file-error role="alert" hidden></p>
+</div>

@@ -1,5 +1,7 @@
 from django.conf import settings
-from django.conf.urls.static import static
+from django.http import Http404
+from django.urls import re_path
+from .media import public_development_media
 from django.contrib import admin
 
 admin.site.site_header = 'ESEPTEP Admin'
@@ -18,13 +20,19 @@ from accounts.views import (
     supplier_profile_edit,
 )
 
+from django.views.i18n import JavaScriptCatalog
+
 urlpatterns = [
+    path('i18n/', include('django.conf.urls.i18n')),
+    path('jsi18n/', JavaScriptCatalog.as_view(), name='javascript-catalog'),
+    re_path(r'^media/(?P<path>.*)$', public_development_media),
     path('', include('core.urls')),
     path('calculators/', include('calculators.urls')),
     path('marketplace/', include('marketplace.urls')),
     path('masters/', marketplace_home, name='masters'),
     path('projects/', include('projects.urls')),
     path('accounts/', include('accounts.urls')),
+    path('repair/', include('repairs.urls')),
     path('dashboard/client/', client_dashboard, name='dashboard_client_root'),
     path('dashboard/client/projects/create/', client_project_create, name='dashboard_client_project_create_root'),
     path('dashboard/master/', master_dashboard, name='dashboard_master_root'),
@@ -34,6 +42,3 @@ urlpatterns = [
     path('dashboard/supplier/materials/create/', supplier_material_create, name='dashboard_supplier_material_create_root'),
     path('admin/', admin.site.urls),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

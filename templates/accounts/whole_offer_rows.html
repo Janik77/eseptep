@@ -1,0 +1,19 @@
+{% load eseptep_i18n repairs_ui %}
+<ul class="whole-materials whole-offer-lines">
+{% for item in comparison.rows %}
+  {% with row=item.after %}
+  <li data-offer-line="{{ row.line_id }}">
+    <div><strong>{{ row.title|system_text }}</strong>
+      <small>{% if row.backorder_on %}{% if LANGUAGE_CODE == 'kk' %}Қазір бар: {{ row.stock_now|money }} · Қалғаны: {{ row.backorder_quantity|money }} ({{ row.backorder_on }}){% else %}В наличии: {{ row.stock_now|money }} · Довоз: {{ row.backorder_quantity|money }} ({{ row.backorder_on }}){% endif %}{% elif row.availability == 'available' %}{% if LANGUAGE_CODE == 'kk' %}Бар{% else %}В наличии{% endif %}{% elif row.availability == 'unavailable' %}{% if LANGUAGE_CODE == 'kk' %}Жоқ{% else %}Нет в наличии{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Қолжетімділігі расталмаған{% else %}Наличие не подтверждено{% endif %}{% endif %}</small>
+      <div class="whole-quote-columns">
+        <div><small>{% if LANGUAGE_CODE == 'kk' %}Сұралды{% else %}Запрошено{% endif %}</small><b>{{ item.requested_qty|money }} {{ row.purchase_unit|default:row.unit|repair_unit|system_text }}</b><small>{% if item.before.unit_price != None %}{{ item.before.unit_price|money }} ₸/{% include 'accounts/whole_price_unit.html' %}{% else %}—{% endif %}</small></div>
+        <div><small>{% if LANGUAGE_CODE == 'kk' %}Дүкен ұсынды{% else %}Предложил магазин{% endif %}</small><b>{{ item.offered_qty|money }} {{ row.purchase_unit|default:row.unit|repair_unit|system_text }}</b><small>{% if row.unit_price != None %}{{ row.unit_price|money }} ₸/{% include 'accounts/whole_price_unit.html' %}{% else %}—{% endif %}</small></div>
+      </div>
+      {% if item.qty_changed %}<small class="whole-quote-change" data-quantity-changed>{% if LANGUAGE_CODE == 'kk' %}Саны өзгерді{% else %}Количество изменилось{% endif %}: {{ item.requested_qty|money }} → {{ item.offered_qty|money }}</small>{% endif %}
+      {% if item.price_changed %}<small class="whole-quote-change" data-price-changed>{% if LANGUAGE_CODE == 'kk' %}Бірлік бағасы өзгерді{% else %}Цена за единицу изменилась{% endif %}: {{ item.before.unit_price|money }} → {{ row.unit_price|money }} ₸</small>{% endif %}
+    </div>
+    <strong>{% if row.line_total != None %}{{ row.line_total|money }} ₸{% else %}—{% endif %}</strong>
+  </li>
+  {% endwith %}
+{% endfor %}
+</ul>

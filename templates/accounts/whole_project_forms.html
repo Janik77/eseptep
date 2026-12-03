@@ -1,0 +1,22 @@
+{% comment %}Estimate id is server-provided, owner scoped on every submit.{% endcomment %}
+{% if project_options %}
+<form method="post" action="{% url 'accounts:save_whole' source.pk %}" class="whole-save-form">
+  {% csrf_token %}<input type="hidden" name="next" value="{{ next_action }}">
+  <label for="whole-project">{% if LANGUAGE_CODE == 'kk' %}Бар жобаны таңдау{% else %}Выбрать существующий проект{% endif %}</label>
+  <select id="whole-project" name="project_id" required>
+    {% for project in project_options %}<option value="{{ project.pk }}">{{ project.title }}</option>{% endfor %}
+  </select>
+  <button class="btn btn--primary" type="submit">{% if LANGUAGE_CODE == 'kk' %}Жобаға сақтау{% else %}Сохранить в проект{% endif %}</button>
+</form>
+{% endif %}
+<details class="whole-new-project" {% if not project_options %}open{% endif %}>
+  <summary>{% if LANGUAGE_CODE == 'kk' %}Жаңа жоба жасау{% else %}Создать новый проект{% endif %}</summary>
+  <form method="post" action="{% url 'accounts:save_whole' source.pk %}" class="whole-save-form">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ next_action }}"><input type="hidden" name="project_id" value="new">
+    <label for="whole-project-title">{% if LANGUAGE_CODE == 'kk' %}Жобаның атауы{% else %}Название проекта{% endif %}</label>
+    <input id="whole-project-title" name="project_title" maxlength="120" required placeholder="{% if LANGUAGE_CODE == 'kk' %}Мысалы, Менің пәтерім{% else %}Например, Моя квартира{% endif %}">
+    <label for="whole-project-city">{% if LANGUAGE_CODE == 'kk' %}Қала{% else %}Город{% endif %}</label>
+    <input id="whole-project-city" name="project_city" value="{{ user.profile.city }}" maxlength="120" required>
+    <button class="btn btn--primary" type="submit">{% if LANGUAGE_CODE == 'kk' %}Жоба жасап, сақтау{% else %}Создать проект и сохранить{% endif %}</button>
+  </form>
+</details>
