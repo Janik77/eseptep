@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 
@@ -13,9 +14,23 @@ class InterfaceRegressionTests(TestCase):
         self.assertContains(response, reverse('marketplace:home'))
         self.assertContains(response, reverse('projects:upload'))
         self.assertNotContains(response, 'renovation-hero.webp')
-        self.assertContains(response, 'демонстрационный')
+        self.assertContains(response, 'Загрузите свой план или попробуйте на учебном.')
         self.assertNotContains(response, 'проверенные специалисты')
         self.assertNotContains(response, 'data-slider')
+
+    def test_ready_plan_is_labeled_as_training_before_opening(self):
+        for lang, home_copy, label, no_call in (
+            ('ru', 'Загрузите свой план или попробуйте на учебном.', 'Учебный пример без ИИ', 'Загружать файл и запускать ИИ не нужно.'),
+            ('kk', 'Өз жоспарыңызды жүктеңіз немесе оқу жоспарымен байқап көріңіз.', 'ЖИ қолданылмайтын оқу үлгісі', 'Файл жүктеу және ЖИ сұрауы қажет емес.'),
+        ):
+            with self.subTest(lang=lang):
+                self.client.cookies[settings.LANGUAGE_COOKIE_NAME] = lang
+                self.assertContains(self.client.get(reverse('core:home')), home_copy)
+                response = self.client.get(reverse('projects:upload'))
+                self.assertContains(response, 'id="floor-trial-title"')
+                self.assertContains(response, f'<p class="floor-trial__eyebrow">{label}</p>', html=True)
+                self.assertContains(response, no_call)
+                self.assertContains(response, 'name="sample" value="apartment-40"')
 
     def test_catalog_keeps_descriptions_and_distinct_accessible_names(self):
         response = self.client.get(reverse('calculators:home'))
