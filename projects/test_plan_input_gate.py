@@ -100,6 +100,51 @@ class PlanInputGateTests(TestCase):
         api.assert_not_called()
         self.assertFalse(ProjectUpload.objects.exists())
 
+
+    @override_settings(PLAN_AI_ENABLED=False, OPENAI_LIVE_CONFIRMED=False, OPENAI_API_KEY='')
+    @patch('projects.plan_analysis.responses_create')
+    def test_invalid_pdf_messages_and_page_limit_in_both_locales(self, api):
+        from pypdf import PdfWriter
+
+        encrypted = PdfWriter()
+        encrypted.add_blank_page(width=100, height=100)
+        encrypted.encrypt('synthetic-password')
+        output = io.BytesIO()
+        encrypted.write(output)
+        accepted = pdf(*(['Floor plan'] * 12))
+        rejected = pdf(*(['Floor plan'] * 13))
+
+        labels = {
+            'ru': ('Не удалось прочитать PDF', 'от 1 до 12 страниц'),
+            'kk': ('PDF файлын оқу мүмкін болмады', '1–12 беттік PDF'),
+        }
+        for locale, (invalid, limit) in labels.items():
+            for action in ('save_plan', 'upload_calculate'):
+                self.client.cookies['django_language'] = locale
+                with self.subTest(locale=locale, action=action):
+                    for raw in (b'This is not a PDF.', output.getvalue()):
+                        response = self.client.post('/projects/upload/', {
+                            'action': action,
+                            'file': SimpleUploadedFile('unreadable.pdf', raw),
+                        })
+                        self.assertContains(response, invalid)
+                        self.assertNotIn('100', str(response.context['upload_form'].errors['file']))
+                        self.assertNotContains(response, limit)
+                    response = self.client.post('/projects/upload/', {
+                        'action': action,
+                        'file': SimpleUploadedFile('long.pdf', rejected),
+                    })
+                    self.assertContains(response, limit)
+                    self.assertNotContains(response, invalid)
+                    response = self.client.post('/projects/upload/', {
+                        'action': action,
+                        'file': SimpleUploadedFile('ok.pdf', accepted),
+                    })
+                    self.assertEqual(response.status_code, 302)
+        api.assert_not_called()
+        self.assertEqual(ProjectUpload.objects.count(), 4)
+        self.assertFalse(PlanAnalysisBudget.objects.exists())
+
     @patch('projects.plan_analysis.responses_create')
     def test_supported_real_image_formats_transparency_and_animation(self, api):
         api.return_value = model(rooms=[room()])

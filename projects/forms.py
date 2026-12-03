@@ -97,7 +97,7 @@ class ProjectUploadForm(forms.Form):
         except forms.ValidationError:
             raise
         except Exception:
-            raise forms.ValidationError(_('Нужен корректный PDF до 100 страниц, без пароля, скриптов и вложений.'))
+            raise forms.ValidationError(plan_message('invalid_pdf'))
         return uploaded
 
 
