@@ -15,9 +15,9 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import F
 from PIL import Image, ImageOps, ImageStat
-from pypdf import PdfReader
 
 from .models import PlanAnalysis, PlanAnalysisBudget, ProjectUpload
+from .plan_pdf import read_plan_pdf
 from .plan_schedule import add_schedule_areas, is_separate_schedule
 
 # Configurable, bounded model list is validated by the shared SDK boundary.
@@ -93,14 +93,14 @@ def _pages(upload, raw, classification_only=False):
     if suffix == '.pdf':
         if not raw.startswith(b'%PDF-') or b'%%EOF' not in raw[-1024:]:
             raise PlanError('unreadable_file')
-        reader = PdfReader(io.BytesIO(raw), strict=True)
+        reader, normalized = read_plan_pdf(raw)
         if reader.is_encrypted or not 1 <= len(reader.pages) <= MAX_PAGES:
             raise PlanError('page_limit')
         text_list = _bounded_pdf_text(reader)
         if classification_only and all(_only_non_floor_heading(text) for text in text_list):
             raise PlanError('not_floor_plan')
         import pypdfium2 as pdfium
-        doc = pdfium.PdfDocument(raw)
+        doc = pdfium.PdfDocument(normalized)
         try:
             if len(doc) != len(text_list):
                 raise PlanError('unreadable_file')

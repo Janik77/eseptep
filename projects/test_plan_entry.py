@@ -55,6 +55,13 @@ class PlanEntryTests(TestCase):
             upload = ProjectUpload.objects.get()
             self.assertRedirects(response, reverse('projects:whole_plan', args=[upload.pk]))
             self.assertEqual(upload.file.read(), path.read_bytes())
+            result = self.client.get(response.url)
+            preview_url = reverse('projects:plan_image', args=[upload.pk, 1])
+            self.assertContains(result, 'id="drawing"')
+            self.assertContains(result, preview_url)
+            preview = self.client.get(preview_url)
+            self.assertEqual(preview.status_code, 200)
+            self.assertEqual(preview['Content-Type'], 'image/jpeg')
             provider.assert_not_called()
 
     @override_settings(PLAN_AI_ENABLED=True, OPENAI_API_KEY='test-key',

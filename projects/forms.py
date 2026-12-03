@@ -9,10 +9,10 @@ from django import forms
 from django.conf import settings
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps, UnidentifiedImageError
-from pypdf import PdfReader
 from .models import ProjectUpload
 from .plan_analysis import MAX_BYTES, MAX_PAGES
 from .plan_messages import plan_message
+from .plan_pdf import read_plan_pdf
 
 
 class ProjectUploadForm(forms.Form):
@@ -63,7 +63,7 @@ class ProjectUploadForm(forms.Form):
         try:
             if not data.startswith(b'%PDF-') or b'%%EOF' not in data[-1024:]:
                 raise ValueError('Invalid PDF')
-            reader = PdfReader(BytesIO(data), strict=True)
+            reader = read_plan_pdf(data)[0]
             if reader.is_encrypted or not 1 <= len(reader.pages) <= 100:
                 raise ValueError('Unsupported PDF')
             if self.for_analysis and len(reader.pages) > MAX_PAGES:
