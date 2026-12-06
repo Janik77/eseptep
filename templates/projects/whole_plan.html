@@ -4,6 +4,10 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}"><link rel="stylesheet" href="{% static 'css/floor-workspace.css' %}">{% endblock %}
 {% block content %}
 <div id="whole-result" data-estimate="{{ estimate.pk }}" data-language="{{ LANGUAGE_CODE }}" data-plan-upload="{{ upload.pk }}">
+<div class="whole-actions whole-actions--guided">
+  <a class="btn btn--primary" data-room-scope href="{% url 'projects:room_scope' upload.pk %}{% if floor_project %}?project={{ floor_project.pk }}{% endif %}">{% if LANGUAGE_CODE == 'kk' %}Еден, қабырға және төбені таңдау{% else %}Выбрать пол, стены и потолок{% endif %}</a>
+</div>
+
 {% if error %}<div class="whole-error" role="alert">{{ error }}</div>{% endif %}
 {% if not snapshot %}<nav class="whole-other"><a data-manual-plan href="{% url 'projects:plan_review' upload.pk %}">{% if LANGUAGE_CODE == 'kk' %}Деректерді қолмен нақтылау{% else %}Уточнить данные вручную{% endif %}</a><a data-legacy-estimate href="{% url 'projects:upload' %}?upload_id={{ upload.pk }}">{% if LANGUAGE_CODE == 'kk' %}Басқа есеп{% else %}Другой расчёт{% endif %}</a></nav>{% endif %}
 {% if snapshot %}

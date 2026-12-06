@@ -19,9 +19,10 @@ def build_pdf(estimate):
     def tr(ru, kz): return kz if kk else ru
     def p(text): return Paragraph(escape(str(text)), style)
     s = estimate.snapshot
-    items = [p('ESEPTEP · '+tr('Смета материалов пола', 'Еден материалдарының сметасы')),
+    multi = s.get("scope") == "room-finishes-v1"
+    items = [p('ESEPTEP · '+(tr('Смета материалов отделки', 'Әрлеу материалдарының сметасы') if multi else tr('Смета материалов пола', 'Еден материалдарының сметасы'))),
              p(f"#{estimate.pk} · {s['version']} · {estimate.created_at.isoformat()}"),
-             p(tr('Предварительно. Работы, стены и потолки не включены. Неизвестные цены не равны нулю.',
+             p(tr('Предварительная смета материалов. Работа мастера не включена.', 'Материалдардың алдын ала сметасы. Жұмыс құны кірмейді.') if multi else tr('Предварительно. Работы, стены и потолки не включены. Неизвестные цены не равны нулю.',
                   'Алдын ала. Жұмыс, қабырға және төбе кірмейді. Белгісіз баға нөл емес.')),
              p(tr('Источник цен: ', 'Баға көзі: ')+str(s.get('price_source') or tr('не указан','көрсетілмеген')))]
     if s.get('price_version'):
@@ -30,7 +31,15 @@ def build_pdf(estimate):
     calculated = sum(bool(r.get('known')) for r in s['rooms'])
     items.append(p(tr(f'Рассчитано комнат: {calculated} из {len(s["rooms"])}. Цены: по {priced} из {len(s["procurement"])} позиций.',
                       f'Есептелген бөлмелер: {calculated} / {len(s["rooms"])}. Бағалар: {priced} / {len(s["procurement"])} позиция.')))
-    for room in s['rooms']:
+    if multi:
+        for room in s['scope_result']['rooms']:
+            g = room['geometry']
+            labels = (tr('Пол', 'Еден'), tr('Стены', 'Қабырға'), tr('Потолок', 'Төбе'))
+            vals = (g.get('floor_m2'), g.get('wall_m2'), g.get('ceiling_m2'))
+            items.append(p(room['name'] + ': ' + ' / '.join(f'{label} {value if value is not None else "?"} м²' for label, value in zip(labels, vals))))
+        for issue in s['scope_result']['issues']:
+            items.append(p(issue.get('room_name', '') + ' · ' + (issue.get('message_kk' if kk else 'message_ru') or issue.get('code', ''))))
+    for room in ([] if multi else s['rooms']):
         items.append(p(f"{room['name']} · {room['area'] or '?'} м² · {room['finish']}"))
         items.append(p(str(room.get('visual_evidence') or room.get('evidence') or '')))
     items.append(Spacer(1, 12))
@@ -44,7 +53,16 @@ def build_pdf(estimate):
             if row.get('purchase_covered_quantity'):
                 quantity += f"; {tr('к закупке', 'сатып алу')} {row['purchase_covered_quantity']} {row['unit']}"
         items.append(p(f"{row['title']}: {quantity} × {price} = {total} ₸"))
-    items.extend([p(tr('Подытог позиций с ценой: ', 'Бағасы бар позициялар жиыны: ')+s['priced_subtotal']+' ₸'),
+    for category in s.get('scope_categories', []):
+        items.append(p(category['room_name'] + ' · ' + category['title_kk' if kk else 'title']))
+        if category['stale']:
+            items.append(p(tr('Размеры изменились. Нужен перерасчёт.', 'Өлшемдер өзгерді. Қайта есептеу қажет.')))
+        else:
+            items.append(p(tr('Предварительно, без цены.', 'Алдын ала, бағасыз.')))
+            for line in category['report']['materials']:
+                items.append(p(f"{line['title']}: {line['quantity']} {line['unit']}"))
+    subtotal = s['priced_subtotal'] + ' ₸' if priced or not multi else tr('требуется ответ магазина', 'дүкеннің жауабы қажет')
+    items.extend([p(tr('Подытог позиций с ценой: ', 'Бағасы бар позициялар жиыны: ')+subtotal),
                   p(tr('Окончательная стоимость неизвестна. Согласуйте работы и недостающие данные.',
                        'Соңғы құны белгісіз. Жұмысты және жетіспейтін деректерді келісіңіз.'))])
     output = BytesIO()

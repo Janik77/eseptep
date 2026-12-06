@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load static i18n eseptep_i18n %}
+{% get_current_language as LANGUAGE_CODE %}
+{% block title %}{% if LANGUAGE_CODE == 'kk' %}{{ category.title_kk|default:category.title }}{% else %}{{ category.title }}{% endif %}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/multiroom.css' %}"><link rel="stylesheet" href="{% static 'css/scope-category.css' %}">{% endblock %}
+{% block content %}
+<div class="multiroom sc-page">
+  <header class="mr-hero">
+    <a class="mr-back" href="{{ back_href }}">← {% if LANGUAGE_CODE == 'kk' %}Сметаға қайту{% else %}Назад к смете{% endif %}</a>
+    {% if room.name %}<p class="mr-eyebrow">{{ room.name|system_text }}</p>{% endif %}
+    <h1>{% if LANGUAGE_CODE == 'kk' %}{{ category.title_kk|default:category.title }}{% else %}{{ category.title }}{% endif %}</h1>
+    <p>{% if LANGUAGE_CODE == 'kk' %}Өлшемдер мен жұмыс құрамын нақтылаңыз. Материалдар бағасыз алдын ала есептеледі.{% else %}Уточните размеры и состав работ. Материалы будут рассчитаны предварительно, без цены.{% endif %}</p>
+  </header>
+  {% if error %}<p class="mr-alert" role="alert">{{ error|system_text }}</p>{% endif %}
+  <div class="sc-layout">
+    <form method="post" class="mr-room sc-form" aria-labelledby="sc-params">
+      {% csrf_token %}
+      {% if scope_id %}<input type="hidden" name="scope_id" value="{{ scope_id }}">{% endif %}
+      <h2 id="sc-params">{% if LANGUAGE_CODE == 'kk' %}Есептеуге қажетті деректер{% else %}Данные для расчёта{% endif %}</h2>
+      <div class="sc-fields">
+        {% for param in parameters %}
+        <label for="sc-{{ param.key }}">
+          <span>{% if LANGUAGE_CODE == 'kk' %}{{ param.label_kk|default:param.label }}{% else %}{{ param.label }}{% endif %}{% if param.unit %}, {% if param.unit == 'm2' or param.unit == 'sqm' %}м²{% elif param.unit == 'm3' %}м³{% elif param.unit == 'l' %}л{% elif param.unit == 'kg' %}кг{% elif param.unit == 'm' %}м{% elif param.unit == 'cm' %}см{% elif param.unit == 'mm' %}мм{% elif param.unit == 'pcs' or param.unit == 'piece' %}{% if LANGUAGE_CODE == 'kk' %}дана{% else %}шт.{% endif %}{% elif param.unit == 'pack' %}{% if LANGUAGE_CODE == 'kk' %}қапт.{% else %}упак.{% endif %}{% else %}{{ param.unit|system_text }}{% endif %}{% endif %}</span>
+          {% if param.options %}
+          <select id="sc-{{ param.key }}" name="{{ param.key }}"{% if param.required %} required{% endif %}{% if param.error %} aria-invalid="true" aria-describedby="sc-note-{{ param.key }}"{% elif param.source %} aria-describedby="sc-note-{{ param.key }}"{% endif %}>
+            <option value="">{% if LANGUAGE_CODE == 'kk' %}Нұсқаны таңдаңыз{% else %}Выберите вариант{% endif %}</option>
+            {% for option in param.options %}
+              {% if option.value != None %}
+                <option value="{{ option.value }}"{% if option.value == param.value %} selected{% endif %}>{% if LANGUAGE_CODE == 'kk' %}{{ option.label_kk|default:option.label }}{% else %}{{ option.label }}{% endif %}</option>
+              {% else %}
+                <option value="{{ option }}"{% if option == param.value %} selected{% endif %}>{{ option|system_text }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          {% else %}
+          <input type="text" inputmode="decimal" id="sc-{{ param.key }}" name="{{ param.key }}" value="{{ param.value|default_if_none:'' }}"{% if param.required %} required{% endif %}{% if param.error %} aria-invalid="true" aria-describedby="sc-note-{{ param.key }}"{% elif param.source %} aria-describedby="sc-note-{{ param.key }}"{% endif %}>
+          {% endif %}
+          {% if param.error %}<small id="sc-note-{{ param.key }}" class="sc-field-error">{{ param.error|system_text }}</small>
+          {% elif param.source %}<small id="sc-note-{{ param.key }}">{% if param.source == 'verified_room_geometry' %}{% if LANGUAGE_CODE == 'kk' %}Бөлме өлшемдерінен{% else %}Из размеров комнаты{% endif %}{% elif param.source == 'explicit' %}{% if LANGUAGE_CODE == 'kk' %}Қолмен енгізілген{% else %}Введено вручную{% endif %}{% else %}{{ param.source|system_text }}{% endif %}</small>{% endif %}
+        </label>
+        {% endfor %}
+      </div>
+      <div class="mr-actions sc-actions">
+        <button type="submit" class="mr-primary" name="action" value="calculate">{% if LANGUAGE_CODE == 'kk' %}Материалдарды есептеу{% else %}Рассчитать материалы{% endif %}</button>
+        {% if can_apply %}<button type="submit" class="mr-secondary" name="action" value="add_to_estimate">{% if LANGUAGE_CODE == 'kk' %}Сметаға бағасыз қосу{% else %}Добавить в смету без цены{% endif %}</button>{% endif %}
+      </div>
+    </form>
+    <section class="mr-room sc-report" aria-labelledby="sc-report-title">
+      <h2 id="sc-report-title">{% if LANGUAGE_CODE == 'kk' %}Алдын ала тізім{% else %}Предварительный список{% endif %}</h2>
+      {% if report.status == 'recipe_unavailable' %}
+        <p role="alert" class="mr-alert">{% if LANGUAGE_CODE == 'kk' %}Бұл жұмыс үшін есептеу ережесі әлі бапталмаған.{% else %}Для этой работы пока не настроено правило расчёта.{% endif %}</p>
+      {% elif report.invalid %}
+        <p role="alert" class="mr-alert">{% if LANGUAGE_CODE == 'kk' %}Параметрлерді тексеріңіз. Материалдар әлі есептелген жоқ.{% else %}Проверьте параметры. Материалы пока не рассчитаны.{% endif %}</p>
+      {% elif report.materials %}
+        <ul class="mr-purchases">
+          {% for material in report.materials %}
+            <li><div><strong>{{ material.title|system_text }}</strong></div>
+            <div class="mr-line-total">{{ material.quantity }} {% if material.unit == 'm2' or material.unit == 'sqm' %}м²{% elif material.unit == 'm3' %}м³{% elif material.unit == 'l' %}л{% elif material.unit == 'kg' %}кг{% elif material.unit == 'm' %}м{% elif material.unit == 'cm' %}см{% elif material.unit == 'mm' %}мм{% elif material.unit == 'pcs' or material.unit == 'piece' %}{% if LANGUAGE_CODE == 'kk' %}дана{% else %}шт.{% endif %}{% elif material.unit == 'pack' %}{% if LANGUAGE_CODE == 'kk' %}қапт.{% else %}упак.{% endif %}{% else %}{{ material.unit|system_text }}{% endif %}</div></li>
+          {% endfor %}
+        </ul>
+        <p class="sc-muted">{% if LANGUAGE_CODE == 'kk' %}Мөлшерлер алдын ала есептелген. Бағаны, нақты көлемді және сипаттамаларды серіктес растауы керек.{% else %}Количества предварительные. Цену, точный объём и характеристики должен подтвердить партнёр.{% endif %}</p>
+      {% else %}
+        <p class="sc-muted">{% if LANGUAGE_CODE == 'kk' %}Параметрлерді енгізіп, «Материалдарды есептеу» түймесін басыңыз.{% else %}Укажите параметры и нажмите «Рассчитать материалы».{% endif %}</p>
+      {% endif %}
+      {% if review_items %}
+        <h3 class="sc-review-heading">{% if LANGUAGE_CODE == 'kk' %}Тапсырыс алдында нақтылау қажет{% else %}Нужно уточнить перед заказом{% endif %}</h3>
+        <ul class="mr-notes">
+          {% for item in review_items %}<li>{% if LANGUAGE_CODE == 'kk' %}{{ item.label_kk|default:item.label }}{% else %}{{ item.label }}{% endif %}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

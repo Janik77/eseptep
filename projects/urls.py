@@ -24,3 +24,10 @@ urlpatterns += [
     path('<int:pk>/whole/', whole_plan, name='whole_plan'),
     path('<int:pk>/whole/<int:estimate_id>/pdf/', whole_pdf, name='whole_pdf'),
 ]
+
+from .room_scope_views import room_scope, manual_room_scope, scope_category
+urlpatterns += [
+    path('manual/start/', manual_room_scope, name='manual_room_scope'),
+    path('<int:pk>/whole/scope/', room_scope, name='room_scope'),
+    path('<int:pk>/whole/scope/<int:room_id>/<slug:slug>/', scope_category, name='scope_category'),
+]

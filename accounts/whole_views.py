@@ -16,6 +16,7 @@ from django.utils.translation import get_language
 from .models import ClientProject, SavedWholeEstimate, WholeSupplierOffer, ServiceRequest, UserProfile
 from .views import role_required
 from .release_recipients import live_market_enabled, whole_supplier
+from projects.room_scope_views import active_revision, current_key, SCOPE
 from projects.models import WholePlanEstimate, ProjectUpload
 from .identifiers import parse_positive_id
 from .whole_comparison import compare_terms, date_text
@@ -60,7 +61,7 @@ def save_whole(request, estimate_id):
                 existing = existing.filter(project__title=title, project__city=city)
             saved = existing.order_by('-pk').first()
             if saved is None:
-                if source.upload.ai_summary.get('whole_estimate_id') != source.pk:
+                if not active_revision(source.upload, source):
                     return HttpResponseBadRequest(tr('Расчёт изменился. Откройте текущую версию.', 'Есеп өзгерді. Ағымдағы нұсқаны ашыңыз.'))
                 project = new_floor_project(request.user, source, title=title, city=city)
                 saved = SavedWholeEstimate.objects.create(project=project,source=source,snapshot=deepcopy(source.snapshot))
@@ -76,7 +77,7 @@ def save_whole(request, estimate_id):
         source = get_object_or_404(WholePlanEstimate.objects.select_related('upload'),pk=source.pk,upload__user=request.user)
         saved = SavedWholeEstimate.objects.filter(project=project,source=source).first()
         if not saved:
-            if source.upload.ai_summary.get('whole_estimate_id') != source.pk:
+            if not active_revision(source.upload, source):
                 return HttpResponseBadRequest(tr('Расчёт изменился. Откройте текущую версию.', 'Есеп өзгерді. Ағымдағы нұсқаны ашыңыз.'))
             saved = SavedWholeEstimate.objects.create(project=project,source=source,snapshot=deepcopy(source.snapshot))
     if request.POST.get('next') != 'quote':

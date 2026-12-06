@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% load static i18n eseptep_i18n %}
+{% get_current_language as LANGUAGE_CODE %}
+{% block title %}{% if LANGUAGE_CODE == 'kk' %}Бөлмелер бойынша смета{% else %}Смета по комнатам{% endif %}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/multiroom.css' %}">{% endblock %}
+{% block content %}
+<div class="multiroom">
+  <header class="mr-hero">
+    {% if source_href %}<a class="mr-back" href="{{ source_href }}">← {% if LANGUAGE_CODE == 'kk' %}Жоспарға{% else %}К плану{% endif %}</a>{% endif %}
+    {% if project %}<p class="mr-eyebrow">{{ project.name }}</p>{% endif %}
+    <h1>{% if LANGUAGE_CODE == 'kk' %}Бөлмелер бойынша смета{% else %}Смета по комнатам{% endif %}</h1>
+    <p>{% if LANGUAGE_CODE == 'kk' %}Өлшемдерді тексеріп, әрлеуді таңдаңыз да, бір сатып алу тізімін алыңыз.{% else %}Проверьте размеры, выберите отделку и получите один список закупки.{% endif %}</p>
+    <ol class="mr-steps" aria-label="{% if LANGUAGE_CODE == 'kk' %}Есептеу кезеңдері{% else %}Этапы расчёта{% endif %}">
+      <li><span>1</span>{% if LANGUAGE_CODE == 'kk' %}Жоспар мен өлшемдер{% else %}План и размеры{% endif %}</li>
+      <li><span>2</span>{% if LANGUAGE_CODE == 'kk' %}Бөлмелерді әрлеу{% else %}Отделка комнат{% endif %}</li>
+      <li><span>3</span>{% if LANGUAGE_CODE == 'kk' %}Жалпы смета{% else %}Общая смета{% endif %}</li>
+    </ol>
+  </header>
+  {% if error %}<p class="mr-alert" role="alert">{{ error|system_text }}</p>{% endif %}
+  <div class="mr-layout">
+    <aside class="mr-source" aria-label="{% if LANGUAGE_CODE == 'kk' %}Өлшемдер көзі{% else %}Источник размеров{% endif %}">
+      <details {% if plan_url %}open{% endif %}>
+        <summary>{% if LANGUAGE_CODE == 'kk' %}Бастапқы жоспар{% else %}Исходный план{% endif %}</summary>
+        {% if plan_url %}
+          {% if plan_is_pdf %}<p><a href="{{ plan_url }}" target="_blank" rel="noopener">{% if LANGUAGE_CODE == 'kk' %}Жоспар PDF файлын ашу{% else %}Открыть PDF плана{% endif %}</a></p>
+          {% else %}<a class="mr-plan-link" href="{{ plan_url }}" target="_blank" rel="noopener"><img src="{{ plan_url }}" alt="{% if LANGUAGE_CODE == 'kk' %}Пәтердің бастапқы жоспары{% else %}Исходный план квартиры{% endif %}"></a>{% endif %}
+        {% elif source_href %}<p><a href="{{ source_href }}">{% if LANGUAGE_CODE == 'kk' %}Дереккөзді ашу{% else %}Посмотреть источник{% endif %}</a></p>{% endif %}
+        {% if source_label %}<p>{{ source_label|system_text }}</p>{% endif %}
+        <p>{% if LANGUAGE_CODE == 'kk' %}Өлшемдерді жоспармен салыстырыңыз. Белгісіз өлшемдерді бос қалдыруға болады.{% else %}Сверьте размеры с планом. Неизвестные размеры можно оставить пустыми.{% endif %}</p>
+      </details>
+    </aside>
+    <form method="post" class="mr-form">
+      {% csrf_token %}
+      {% if estimate %}<input type="hidden" name="estimate_id" value="{{ estimate.pk }}">{% endif %}
+      <div class="mr-section-heading" id="rooms">
+        <h2>{% if LANGUAGE_CODE == 'kk' %}Бөлмелер мен әрлеу{% else %}Комнаты и отделка{% endif %}</h2>
+        {% if result %}<a href="#estimate">{% if LANGUAGE_CODE == 'kk' %}Сметаға{% else %}К смете{% endif %} ↓</a>{% endif %}
+      </div>
+      <label class="mr-default"><span>{% if LANGUAGE_CODE == 'kk' %}Төбелердің ортақ биіктігі, м{% else %}Общая высота потолков, м{% endif %}</span><input type="text" inputmode="decimal" name="default_height" value="{{ default_height|default_if_none:'' }}" aria-describedby="mr-default-help"></label>
+      <p class="mr-help" id="mr-default-help">{% if LANGUAGE_CODE == 'kk' %}Жеке биіктік көрсетілмеген бөлмелерде ғана қолданылады.{% else %}Применяется только там, где не указана отдельная высота.{% endif %}</p>
+      {% for room in rooms %}
+        <section class="mr-room" aria-labelledby="mr-room-{{ room.id }}">
+          <header class="mr-room-head">
+            <span class="mr-room-num" aria-hidden="true">{{ forloop.counter|stringformat:"02d" }}</span>
+            <h3 id="mr-room-{{ room.id }}">{% if room.name %}{{ room.name|system_text }}{% else %}{% if LANGUAGE_CODE == 'kk' %}Бөлме{% else %}Комната{% endif %} {{ forloop.counter }}{% endif %}</h3>
+            {% if rooms|length > 1 %}<button type="submit" class="mr-remove" name="remove_room" value="{{ room.id }}" aria-label="{% if LANGUAGE_CODE == 'kk' %}Бөлмені жою{% else %}Удалить комнату{% endif %}: {{ room.name|system_text }}">{% if LANGUAGE_CODE == 'kk' %}Жою{% else %}Удалить{% endif %}</button>{% endif %}
+          </header>
+          <details class="mr-dims" {% if forloop.first %}open{% endif %}>
+            <summary>{% if LANGUAGE_CODE == 'kk' %}Өлшемдер мен ойықтар{% else %}Размеры и проёмы{% endif %}{% if room.area_m2 %}<span class="mr-tag">{{ room.area_m2 }} {% if LANGUAGE_CODE == 'kk' %}м²{% else %}м²{% endif %}</span>{% endif %}</summary>
+            <div class="mr-dim-grid">
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Бөлме атауы{% else %}Название комнаты{% endif %}</span><input type="text" maxlength="100" name="room-{{ room.id }}-name" value="{{ room.name|default_if_none:'' }}"></label>
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Еден ауданы, м²{% else %}Площадь пола, м²{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-area_m2" value="{{ room.area_m2|default_if_none:'' }}"></label>
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Ұзындығы, м{% else %}Длина, м{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-length_m" value="{{ room.length_m|default_if_none:'' }}"></label>
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Ені, м{% else %}Ширина, м{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-width_m" value="{{ room.width_m|default_if_none:'' }}"></label>
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Периметрі, м{% else %}Периметр, м{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-perimeter_m" value="{{ room.perimeter_m|default_if_none:'' }}"></label>
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Биіктігі, м{% else %}Высота, м{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-height_m" value="{{ room.height_m|default_if_none:'' }}"></label>
+            </div>
+            <p class="mr-help">{% if LANGUAGE_CODE == 'kk' %}Тікбұрышты бөлме үшін аудан мен периметрдің орнына ұзындық пен ен енгізуге болады. Пішіні басқа бөлме үшін өлшенген аудан мен периметрді тікелей енгізіңіз.{% else %}Для прямоугольной комнаты можно указать длину и ширину вместо площади и периметра. Для другой формы введите измеренную площадь и периметр напрямую.{% endif %}</p>
+            <div class="mr-dim-grid mr-openings">
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Есіктің ені, м{% else %}Ширина двери, м{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-door_width_m" value="{{ room.door_width_m|default_if_none:'' }}"></label>
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Есіктің биіктігі, м{% else %}Высота двери, м{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-door_height_m" value="{{ room.door_height_m|default_if_none:'' }}"></label>
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Терезенің ені, м{% else %}Ширина окна, м{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-window_width_m" value="{{ room.window_width_m|default_if_none:'' }}"></label>
+              <label><span>{% if LANGUAGE_CODE == 'kk' %}Терезенің биіктігі, м{% else %}Высота окна, м{% endif %}</span><input type="text" inputmode="decimal" name="room-{{ room.id }}-window_height_m" value="{{ room.window_height_m|default_if_none:'' }}"></label>
+            </div>
+          </details>
+          <div class="mr-finishes">
+            <label><span>{% if LANGUAGE_CODE == 'kk' %}Еден{% else %}Пол{% endif %}</span><select name="room-{{ room.id }}-floor_sku"><option value="">{% if LANGUAGE_CODE == 'kk' %}Есептемеу{% else %}Не считать{% endif %}</option>{% for option in catalog.floor %}<option value="{{ option.sku }}"{% if room.floor_sku == option.sku %} selected{% endif %}>{{ option.label|system_text }}</option>{% endfor %}</select></label>
+            <label><span>{% if LANGUAGE_CODE == 'kk' %}Қабырғалар{% else %}Стены{% endif %}</span><select name="room-{{ room.id }}-walls_sku"><option value="">{% if LANGUAGE_CODE == 'kk' %}Есептемеу{% else %}Не считать{% endif %}</option>{% for option in catalog.walls %}<option value="{{ option.sku }}"{% if room.walls_sku == option.sku %} selected{% endif %}>{{ option.label|system_text }}</option>{% endfor %}</select></label>
+            <label><span>{% if LANGUAGE_CODE == 'kk' %}Төбе{% else %}Потолок{% endif %}</span><select name="room-{{ room.id }}-ceiling_sku"><option value="">{% if LANGUAGE_CODE == 'kk' %}Есептемеу{% else %}Не считать{% endif %}</option>{% for option in catalog.ceiling %}<option value="{{ option.sku }}"{% if room.ceiling_sku == option.sku %} selected{% endif %}>{{ option.label|system_text }}</option>{% endfor %}</select></label>
+            <label class="mr-wall-area"><span>{% if LANGUAGE_CODE == 'kk' %}Қабырға тақтайшаларының ауданы, м²{% else %}Площадь плитки на стенах, м²{% endif %} <small>{% if LANGUAGE_CODE == 'kk' %}міндетті емес{% else %}необязательно{% endif %}</small></span><input type="text" inputmode="decimal" name="room-{{ room.id }}-wall_area_m2" value="{{ room.wall_area_m2|default_if_none:'' }}" aria-describedby="mr-walls-{{ room.id }}"></label>
+            <p class="mr-help mr-wall-help" id="mr-walls-{{ room.id }}">{% if LANGUAGE_CODE == 'kk' %}Тақтайша қабырғаның бір бөлігін ғана жабатын болса, толтырыңыз. Әйтпесе бөлме өлшемдері мен ойықтар қолданылады.{% else %}Заполните, если плитка покрывает только часть стен. Иначе используем размеры комнаты и проёмы.{% endif %}</p>
+          </div>
+        </section>
+      {% empty %}
+        <p class="mr-alert">{% if LANGUAGE_CODE == 'kk' %}Есептеуді бастау үшін бөлме қосыңыз.{% else %}Добавьте комнату, чтобы начать расчёт.{% endif %}</p>
+      {% endfor %}
+      <div class="mr-actions">
+        <button class="mr-primary" name="action" value="calculate" type="submit">{% if LANGUAGE_CODE == 'kk' %}Сметаны есептеу{% else %}Рассчитать смету{% endif %}</button>
+        <button class="mr-secondary" name="action" value="add_room" type="submit">+ {% if LANGUAGE_CODE == 'kk' %}Бөлме қосу{% else %}Добавить комнату{% endif %}</button>
+      </div>
+    </form>
+  </div>
+  {% if result %}
+    <section class="mr-result" id="estimate" data-estimate aria-labelledby="mr-result-heading">
+      <header class="mr-result-head"><div><p class="mr-eyebrow">{% if LANGUAGE_CODE == 'kk' %}Дүкен бағасы емес, алдын ала есеп{% else %}Ориентир, не цена магазина{% endif %}</p>
+      <h2 id="mr-result-heading">{% if LANGUAGE_CODE == 'kk' %}Жалпы смета{% else %}Общая смета{% endif %}</h2></div>
+      <div class="mr-total"><span>{% if LANGUAGE_CODE == 'kk' %}Бағасы белгілі материалдар{% else %}Позиции с известной ценой{% endif %}</span><strong>{% if result.known_total != None %}{{ result.known_total }} ₸{% else %}{% if LANGUAGE_CODE == 'kk' %}Бағалар көрсетілмеген{% else %}Цены не указаны{% endif %}{% endif %}</strong></div>
+      </header>
+      {% if result.unpriced_count %}<p class="mr-alert">{% if LANGUAGE_CODE == 'kk' %}Бағасы белгісіз, жалпы сомаға кірмейді:{% else %}Без цены и не включены в сумму:{% endif %} {{ result.unpriced_count }}</p>{% endif %}
+      {% if result.issues %}<div class="mr-alert"><strong>{% if LANGUAGE_CODE == 'kk' %}Нақтылау қажет{% else %}Нужно уточнить{% endif %}</strong><ul>{% for issue in result.issues %}<li>{{ issue.room_name|system_text }}: {% if LANGUAGE_CODE == 'kk' %}{{ issue.message_kk }}{% else %}{{ issue.message_ru }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+      <h3>{% if LANGUAGE_CODE == 'kk' %}Не сатып алу керек{% else %}Что купить{% endif %}</h3>
+      {% if result.purchase %}
+        <ul class="mr-purchases">
+          {% for line in result.purchase %}
+          <li><div><strong>{% if LANGUAGE_CODE == 'kk' %}{{ line.label_kk|default:line.label }}{% else %}{{ line.label_ru|default:line.label }}{% endif %}</strong>
+            <span class="mr-purchase-qty">{% if line.quantity != None %}{{ line.quantity }} {% if line.sale_unit == 'pack' %}{% if LANGUAGE_CODE == 'kk' %}қапт.{% else %}упак.{% endif %}{% else %}{% if line.need_unit == 'm2' or line.need_unit == 'sqm' %}м²{% elif line.need_unit == 'm3' %}м³{% elif line.need_unit == 'l' %}л{% elif line.need_unit == 'kg' %}кг{% elif line.need_unit == 'm' %}м{% elif line.need_unit == 'cm' %}см{% elif line.need_unit == 'mm' %}мм{% elif line.need_unit == 'pcs' or line.need_unit == 'piece' %}{% if LANGUAGE_CODE == 'kk' %}дана{% else %}шт.{% endif %}{% elif line.need_unit == 'pack' %}{% if LANGUAGE_CODE == 'kk' %}қапт.{% else %}упак.{% endif %}{% else %}{{ line.need_unit|system_text }}{% endif %}{% endif %} · {% endif %}{% if LANGUAGE_CODE == 'kk' %}шығын{% else %}расход{% endif %}: {{ line.need }} {% if line.need_unit == 'm2' or line.need_unit == 'sqm' %}м²{% elif line.need_unit == 'm3' %}м³{% elif line.need_unit == 'l' %}л{% elif line.need_unit == 'kg' %}кг{% elif line.need_unit == 'm' %}м{% elif line.need_unit == 'cm' %}см{% elif line.need_unit == 'mm' %}мм{% elif line.need_unit == 'pcs' or line.need_unit == 'piece' %}{% if LANGUAGE_CODE == 'kk' %}дана{% else %}шт.{% endif %}{% elif line.need_unit == 'pack' %}{% if LANGUAGE_CODE == 'kk' %}қапт.{% else %}упак.{% endif %}{% else %}{{ line.need_unit|system_text }}{% endif %}</span></div>
+            <div class="mr-line-total">{% if line.total != None %}{{ line.total }} ₸{% else %}{% if LANGUAGE_CODE == 'kk' %}Бағасы көрсетілмеген{% else %}Цена не указана{% endif %}{% endif %}</div>
+            {% if line.package_size or line.unit_price != None %}
+              <details><summary>{% if LANGUAGE_CODE == 'kk' %}Қалай есептелді{% else %}Как посчитали{% endif %}</summary><p>{% if line.package_size %}{% if LANGUAGE_CODE == 'kk' %}Қаптамада:{% else %}В упаковке:{% endif %} {{ line.package_size }} {% if line.need_unit == 'm2' or line.need_unit == 'sqm' %}м²{% elif line.need_unit == 'm3' %}м³{% elif line.need_unit == 'l' %}л{% elif line.need_unit == 'kg' %}кг{% elif line.need_unit == 'm' %}м{% elif line.need_unit == 'cm' %}см{% elif line.need_unit == 'mm' %}мм{% elif line.need_unit == 'pcs' or line.need_unit == 'piece' %}{% if LANGUAGE_CODE == 'kk' %}дана{% else %}шт.{% endif %}{% elif line.need_unit == 'pack' %}{% if LANGUAGE_CODE == 'kk' %}қапт.{% else %}упак.{% endif %}{% else %}{{ line.need_unit|system_text }}{% endif %}. {% endif %}{% if line.unit_price != None %}{% if LANGUAGE_CODE == 'kk' %}Сатып алу бірлігінің бағасы:{% else %}Цена за единицу закупки:{% endif %} {{ line.unit_price }} ₸.{% endif %}</p>
+              {% if line.contributions %}<ul class="mr-notes">{% for room_line in line.contributions %}<li>{{ room_line.room_name|system_text }}: {{ room_line.work_area_m2 }} м² + {{ room_line.reserve_percent }}% {% if LANGUAGE_CODE == 'kk' %}қор{% else %}запас{% endif %} = {{ room_line.reserved_area_m2 }} м² → {{ room_line.need }} {% if room_line.need_unit == 'm2' or room_line.need_unit == 'sqm' %}м²{% elif room_line.need_unit == 'm3' %}м³{% elif room_line.need_unit == 'l' %}л{% elif room_line.need_unit == 'kg' %}кг{% elif room_line.need_unit == 'm' %}м{% elif room_line.need_unit == 'cm' %}см{% elif room_line.need_unit == 'mm' %}мм{% elif room_line.need_unit == 'pcs' or room_line.need_unit == 'piece' %}{% if LANGUAGE_CODE == 'kk' %}дана{% else %}шт.{% endif %}{% elif room_line.need_unit == 'pack' %}{% if LANGUAGE_CODE == 'kk' %}қапт.{% else %}упак.{% endif %}{% else %}{{ room_line.need_unit|system_text }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+              {% if line.package_size and line.quantity != None %}<p>{{ line.need }} / {{ line.package_size }} → {{ line.quantity }} {% if LANGUAGE_CODE == 'kk' %}толық қаптама{% else %}целых упаковок{% endif %}{% if line.unit_price != None %} × {{ line.unit_price }} ₸ = {{ line.total }} ₸{% endif %}</p>{% endif %}
+              </details>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      {% else %}<p>{% if LANGUAGE_CODE == 'kk' %}Есептелген материалдар әлі жоқ. Әрлеуді таңдап, қажетті өлшемдерді енгізіңіз.{% else %}Пока нет рассчитанных позиций. Выберите отделку и заполните необходимые размеры.{% endif %}</p>{% endif %}
+      {% if result.rooms %}<h3>{% if LANGUAGE_CODE == 'kk' %}Бөлмелер бойынша есеп{% else %}Расчёт по комнатам{% endif %}</h3><div class="mr-breakdown">
+        {% for room in result.rooms %}<details><summary>{{ room.name|system_text }}</summary>
+          <dl class="mr-areas">
+            <div><dt>{% if LANGUAGE_CODE == 'kk' %}Еден{% else %}Пол{% endif %}</dt><dd>{% if room.geometry.floor_m2 != None %}{{ room.geometry.floor_m2 }} м²{% else %}{% if LANGUAGE_CODE == 'kk' %}Нақтылау қажет{% else %}Нужно уточнить{% endif %}{% endif %}</dd></div>
+            <div><dt>{% if LANGUAGE_CODE == 'kk' %}Қабырғалар{% else %}Стены{% endif %}</dt><dd>{% if room.geometry.wall_m2 != None %}{{ room.geometry.wall_m2 }} м²{% else %}{% if LANGUAGE_CODE == 'kk' %}Нақтылау қажет{% else %}Нужно уточнить{% endif %}{% endif %}</dd></div>
+            <div><dt>{% if LANGUAGE_CODE == 'kk' %}Төбе{% else %}Потолок{% endif %}</dt><dd>{% if room.geometry.ceiling_m2 != None %}{{ room.geometry.ceiling_m2 }} м²{% else %}{% if LANGUAGE_CODE == 'kk' %}Нақтылау қажет{% else %}Нужно уточнить{% endif %}{% endif %}</dd></div>
+          </dl>
+          {% if room.issues %}<ul class="mr-notes">{% for issue in room.issues %}<li>{% if LANGUAGE_CODE == 'kk' %}{{ issue.message_kk }}{% else %}{{ issue.message_ru }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+          {% if room.lines %}<ul class="mr-notes">{% for line in room.lines %}<li>{% if LANGUAGE_CODE == 'kk' %}{{ line.label_kk|default:line.label }}{% else %}{{ line.label_ru|default:line.label }}{% endif %}{% if line.work_area_m2 != None %} · {{ line.work_area_m2 }} м²{% endif %} → {{ line.need }} {% if line.need_unit == 'm2' or line.need_unit == 'sqm' %}м²{% elif line.need_unit == 'm3' %}м³{% elif line.need_unit == 'l' %}л{% elif line.need_unit == 'kg' %}кг{% elif line.need_unit == 'm' %}м{% elif line.need_unit == 'cm' %}см{% elif line.need_unit == 'mm' %}мм{% elif line.need_unit == 'pcs' or line.need_unit == 'piece' %}{% if LANGUAGE_CODE == 'kk' %}дана{% else %}шт.{% endif %}{% elif line.need_unit == 'pack' %}{% if LANGUAGE_CODE == 'kk' %}қапт.{% else %}упак.{% endif %}{% else %}{{ line.need_unit|system_text }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+        </details>{% endfor %}
+      </div>{% endif %}
+      {% if save_href or guest_save_href or pdf_href %}
+        <div class="mr-actions mr-result-cta">
+          {% if save_href %}<a href="{{ save_href }}" class="mr-primary">{% if LANGUAGE_CODE == 'kk' %}Сметаны жобаға сақтау{% else %}Сохранить смету в проект{% endif %}</a>{% endif %}
+          {% if guest_save_href %}<form method="post" action="{{ guest_save_href }}">{% csrf_token %}<input type="hidden" name="next" value="save"><button class="mr-primary" type="submit">{% if LANGUAGE_CODE == 'kk' %}Сметаны жобаға сақтау{% else %}Сохранить смету в проект{% endif %}</button></form>{% endif %}
+          {% if pdf_href %}<a href="{{ pdf_href }}" class="mr-secondary">{% if LANGUAGE_CODE == 'kk' %}PDF жүктеп алу{% else %}Скачать PDF{% endif %}</a>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+
+{% if category_rows %}<section id="additional-categories" class="mr-result">
+<h2>{% if LANGUAGE_CODE == 'kk' %}Қосымша жұмыстар{% else %}Дополнительные работы{% endif %}</h2>
+<p>{% if LANGUAGE_CODE == 'kk' %}Бөлмені және жұмыс түрін таңдаңыз. Қосымша мөлшерлер бөлек сақталады және дүкеннің өтініміне автоматты түрде қосылмайды.{% else %}Выберите комнату и работу. Предварительные объёмы сохраняются в той же смете отдельно и не отправляются магазину автоматически.{% endif %}</p>
+{% for row in category_rows %}<details><summary>{{ row.name|default:"Комната" }}</summary>
+<ul>{% for link in row.links %}<li><a href="{{ link.url }}">{{ link.label }}</a></li>{% endfor %}</ul>
+</details>{% endfor %}
+{% for item in scope_categories %}
+<article><h3>{{ item.room_name }} · {% if LANGUAGE_CODE == 'kk' %}{{ item.title_kk }}{% else %}{{ item.title }}{% endif %}</h3>
+{% if item.stale %}<p role="status">{% if LANGUAGE_CODE == 'kk' %}Өлшемдер өзгерді. Қайта есептеңіз.{% else %}Размеры изменились. Пересчитайте этот раздел.{% endif %}</p>
+{% else %}<ul>{% for line in item.report.materials %}<li>{{ line.title|system_text }} · {{ line.quantity }} {{ line.unit|system_text }}</li>{% endfor %}</ul>{% endif %}
+</article>{% endfor %}
+</section>{% endif %}
+{% endblock %}

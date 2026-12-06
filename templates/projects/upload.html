@@ -5,6 +5,11 @@
 
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/whole-plan.css' %}"><link rel="stylesheet" href="{% static 'css/floor-workspace.css' %}">{% endblock %}
 {% block content %}
+<form method="post" action="{% url 'projects:manual_room_scope' %}" class="container">
+  {% csrf_token %}{% if floor_project %}<input type="hidden" name="project" value="{{ floor_project.pk }}">{% endif %}
+  <div style="padding:.85rem 0"><button type="submit" class="btn btn--secondary">{% if LANGUAGE_CODE == 'kk' %}Бөлмелерді қолмен қосу{% else %}Ввести комнаты вручную{% endif %}</button></div>
+</form>
+
 <section class="page-hero page-hero--compact project-upload-hero">
     <h1>{% if LANGUAGE_CODE == 'kk' %}Жоспар бойынша есептеу{% else %}Рассчитать по плану{% endif %}</h1>
     <p>{% if LANGUAGE_CODE == 'kk' %}Бөлмелер мен еден жабындарын таңдап, сатып алу тізімін алыңыз.{% else %}Уточните комнаты и покрытия, чтобы получить список материалов для пола.{% endif %}</p>

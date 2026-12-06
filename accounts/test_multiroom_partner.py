@@ -1,0 +1,110 @@
+from copy import deepcopy
+from datetime import timedelta
+from decimal import Decimal
+from io import BytesIO
+from zipfile import ZipFile
+
+from django.contrib.auth.models import User
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import ClientProject, SavedWholeEstimate, ServiceRequest, SupplierProfile, UserProfile, WholeSupplierOffer
+from projects.models import ProjectUpload, WholePlanEstimate
+from repairs.models import Agreement, DemoContract, PilotCity, Repair, city_key
+
+
+@override_settings(
+    ESEPTEP_DEMO_MODE=False, ESEPTEP_GUIDED_DEMO=False, ESEPTEP_CLOSED_PILOT=False,
+    ESEPTEP_LIVE_MARKET=True, ESEPTEP_LIVE_SUPPLIERS={'Shymkent': 'fixture-shop'},
+    PRODUCTION=False, PLAN_AI_ENABLED=False, CONTRACT_AI_ENABLED=False, CONTRACT_DEMO_ENABLED=True,
+)
+class MultiroomPartnerTest(TestCase):
+    def test_saved_room_finishes_offer_split_contract_and_other_client_denied(self):
+        buyer = User.objects.create_user('fixture-buyer')
+        other = User.objects.create_user('fixture-other')
+        vendor = User.objects.create_user('fixture-shop')
+        for user in (buyer, other):
+            UserProfile.objects.create(user=user, role='client')
+        UserProfile.objects.create(user=vendor, role='supplier')
+        SupplierProfile.objects.create(user=vendor, company_name='Synthetic Store', city='Shymkent', address='Synthetic', is_active=True)
+        city = PilotCity.objects.create(key=city_key('Shymkent'), name='Shymkent', enabled=True)
+        project = ClientProject.objects.create(user=buyer, title='Two rooms', city=city.name, area_m2=20, rooms=2)
+        Repair.objects.create(project=project, city=city, enabled=True)
+        upload = ProjectUpload.objects.create(user=buyer, file='synthetic-not-read.pdf')
+        snapshot = {
+            'version': 'multiroom-fixture', 'scope': 'room-finishes', 'known_area': '20',
+            'rooms': [{'name': 'Bedroom', 'area': '12', 'finish': 'laminate', 'known': True},
+                      {'name': 'Hall', 'area': '8', 'finish': 'laminate', 'known': True}],
+            'priced_subtotal': '12000', 'materials_total': '12000',
+            'procurement': [{'title': 'Laminate', 'unit': 'm2', 'quantity': '22',
+                             'purchase_quantity': '12', 'purchase_unit': 'pack',
+                             'pack_coverage': '2', 'unit_price': '1000', 'line_total': '12000'}],
+        }
+        source = WholePlanEstimate.objects.create(upload=upload, fingerprint='b' * 64, snapshot=deepcopy(snapshot))
+        saved = SavedWholeEstimate.objects.create(project=project, source=source, snapshot=deepcopy(snapshot))
+
+        self.client.force_login(buyer)
+        preview_url = reverse('accounts:whole_preview', args=[saved.pk])
+        review = self.client.get(preview_url, {'select': '1', 'line': ['0']})
+        self.assertEqual(review.status_code, 200)
+        sent = self.client.post(preview_url, {'token': review.context['token'], 'confirm': 'yes'})
+        self.assertEqual(sent.status_code, 302)
+        request = ServiceRequest.objects.get(project=project)
+        self.assertEqual(request.request_snapshot['lines'][0]['purchase_quantity'], '12')
+        reply_url = reverse('accounts:whole_request', args=[request.pk])
+
+        today = timezone.localdate()
+        first_date, rest_date = [(today + timedelta(days=days)).isoformat() for days in (4, 8)]
+        self.client.force_login(vendor)
+        partner_page = self.client.get(reply_url)
+        self.assertEqual(partner_page.status_code, 200)
+        self.assertEqual(self.client.post(reply_url, {
+            'token': partner_page.context['token'], 'price_0': '1100', 'availability_0': 'available',
+            'delivery_date': first_date, 'in_stock_0': '5', 'backorder_on_0': rest_date,
+        }).status_code, 302)
+        offer = WholeSupplierOffer.objects.get(request=request)
+        self.assertEqual(offer.snapshot['total'], '13200.00')
+        self.assertEqual(offer.snapshot['lines'][0]['backorder_quantity'], '7')
+
+        self.client.force_login(buyer)
+        buyer_page = self.client.get(reply_url)
+        state = buyer_page.context['offer_accept']
+        self.assertIsNotNone(state)
+        self.assertEqual(state['offer_id'], offer.pk)
+        payload = {'action': 'accept_materials', 'offer_token': state['offer_token'],
+                   'token': state['token'], 'confirm': 'yes'}
+        contract_url = reverse('repairs:contract_show', args=[project.pk, 'materials'])
+        for _ in range(2):
+            self.assertRedirects(self.client.post(reply_url, payload), contract_url)
+        agreement = Agreement.objects.get(request=request)
+        self.assertEqual(agreement.supplier_offer_id, offer.pk)
+        terms = agreement.versions.get(revision=1)
+        self.assertEqual(terms.total, Decimal('13200.00'))
+        self.assertEqual(terms.ends_on.isoformat(), rest_date)
+        self.assertEqual(terms.lines[0]['stock_now'], '5')
+        self.assertEqual(terms.lines[0]['backorder_quantity'], '7')
+
+        action = reverse('repairs:contract_action', args=[project.pk, 'materials'])
+        for _ in range(2):
+            self.assertEqual(self.client.post(action, {'action': 'create', 'style': 'template', 'language': 'ru'}).status_code, 302)
+        contract = DemoContract.objects.get(agreement=agreement)
+        self.assertEqual(contract.confirmed_snapshot['terms_revision'], 1)
+        self.assertEqual(contract.confirmed_snapshot['total'], '13200.00')
+        self.assertEqual(contract.confirmed_snapshot['lines'][0]['backorder_on'], rest_date)
+        self.assertContains(self.client.get(contract_url), rest_date)
+        export_url = reverse('repairs:contract_download', args=[project.pk, 'materials', 1, 'docx'])
+        download = self.client.get(export_url)
+        self.assertEqual(download.status_code, 200)
+        with ZipFile(BytesIO(download.content)) as file:
+            contents = file.read('word/document.xml').decode()
+        self.assertIn('13200', contents.replace(' ', '').replace(chr(160), ''))
+        self.assertIn(rest_date, contents)
+        saved.refresh_from_db()
+        self.assertEqual(saved.snapshot, snapshot)
+
+        self.client.force_login(other)
+        for url in (preview_url, reply_url, contract_url, export_url):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(reply_url, payload).status_code, 404)

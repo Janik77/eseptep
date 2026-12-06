@@ -1,0 +1,27 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="ESEPTEP Общая смета" type="PythonConfigurationType" factoryName="Python">
+    <module name="eseptep" />
+    <option name="SCRIPT_NAME" value="$PROJECT_DIR$/manage.py" />
+    <option name="PARAMETERS" value="runserver 127.0.0.1:8003 --noreload" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="ADD_CONTENT_ROOTS" value="true" />
+    <option name="ADD_SOURCE_ROOTS" value="true" />
+    <envs>
+      <env name="DJANGO_ENV" value="development" />
+      <env name="DJANGO_DEBUG" value="true" />
+      <env name="DJANGO_ALLOWED_HOSTS" value="localhost,127.0.0.1" />
+      <env name="DJANGO_DB_PATH" value="$PROJECT_DIR$/meeting-demo-data/interactive-apartment/room-scope-preview.sqlite3" />
+      <env name="DJANGO_PRIVATE_MEDIA_ROOT" value="$PROJECT_DIR$/meeting-demo-data/interactive-apartment/private" />
+      <env name="ESEPTEP_DEMO_MODE" value="1" />
+      <env name="ESEPTEP_GUIDED_DEMO" value="1" />
+      <env name="ESEPTEP_CONTRACT_DEMO_ENABLED" value="1" />
+      <env name="ESEPTEP_CONTRACT_AI_ENABLED" value="0" />
+      <env name="OPENAI_API_KEY" value="" />
+      <env name="OPENAI_LIVE_CONFIRMED" value="0" />
+      <env name="PLAN_AI_ENABLED" value="0" />
+      <env name="ESTIMATE_AI_ENABLED" value="0" />
+      <env name="LOCAL_AI_BUDGET_PATH" value="" />
+    </envs>
+    <method v="2" />
+  </configuration>
+</component>

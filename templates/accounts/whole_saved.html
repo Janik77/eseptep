@@ -16,7 +16,7 @@
     </div>
     <div class="whole-stage-links">
       <a href="{% url 'accounts:whole_saved' saved.pk %}#saved-estimate" data-reopen-estimate>{% if LANGUAGE_CODE == 'kk' %}Сақталған сметаны ашу{% else %}Открыть сохранённую смету{% endif %}</a>
-      {% if saved.source.upload_id %}<a href="{% url 'projects:whole_plan' saved.source.upload_id %}?project={{ saved.project.pk }}" data-reopen-plan>{% if LANGUAGE_CODE == 'kk' %}Жоспардың ағымдағы нұсқасы{% else %}Текущий вариант плана{% endif %}</a>{% endif %}
+      {% if saved.source.upload_id %}<a href="{% if saved.snapshot.scope == 'room-finishes-v1' %}{% url 'projects:room_scope' saved.source.upload_id %}{% else %}{% url 'projects:whole_plan' saved.source.upload_id %}{% endif %}?project={{ saved.project.pk }}" data-reopen-plan>{% if LANGUAGE_CODE == 'kk' %}Жоспардың ағымдағы нұсқасы{% else %}Текущий вариант плана{% endif %}</a>{% endif %}
       <a href="{% url 'accounts:saved_whole_pdf' saved.pk %}">PDF</a>
     </div>
   </div>
@@ -35,7 +35,7 @@
     {% endif %}
   {% endfor %}
   <div class="dashboard-card" id="saved-estimate">
-    <h2>{% if LANGUAGE_CODE == 'kk' %}Сақталған еден сметасы{% else %}Сохранённая смета пола{% endif %} #{{ saved.pk }}</h2>
+    <h2>{% if saved.snapshot.scope == 'room-finishes-v1' %}{% if LANGUAGE_CODE == 'kk' %}Сақталған әрлеу сметасы{% else %}Сохранённая смета отделки{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Сақталған еден сметасы{% else %}Сохранённая смета пола{% endif %}{% endif %} #{{ saved.pk }}</h2>
     {% if saved.snapshot.known_area %}<p>{{ saved.snapshot.known_area|money }} м²</p>{% endif %}
     {% if not priced_positions %}<p><strong>{% if LANGUAGE_CODE == 'kk' %}Дүкен құнын нақтылайды{% else %}Магазин уточнит стоимость{% endif %}</strong></p>
     {% elif saved.snapshot.materials_total != None and not saved.snapshot.unknown_rooms %}<p>{% if LANGUAGE_CODE == 'kk' %}Материалдардың болжалды құны{% else %}Ориентир по материалам{% endif %}: <strong>{{ saved.snapshot.materials_total|money }} ₸</strong></p>
@@ -43,7 +43,19 @@
     <p>{% if LANGUAGE_CODE == 'kk' %}Нұсқа бекітілді. Жұмыс пен белгісіз бағалар кірмейді.{% else %}Эта версия зафиксирована. Работы и неизвестные цены не включены.{% endif %}</p>
     {% include 'accounts/whole_catalog_version.html' with version=saved.snapshot.price_version %}
     {% include 'accounts/whole_package_example.html' with example=saved.snapshot.package_example %}
+    {% if saved.snapshot.scope_result.rooms %}
+    <ul class="whole-materials">
+    {% for room in saved.snapshot.scope_result.rooms %}
+    <li><strong>{{ room.name }}</strong><span>{% if LANGUAGE_CODE == 'kk' %}Еден / Қабырға / Төбе{% else %}Пол / Стены / Потолок{% endif %}: {{ room.geometry.floor_m2|default_if_none:"?" }} / {{ room.geometry.wall_m2|default_if_none:"?" }} / {{ room.geometry.ceiling_m2|default_if_none:"?" }} м²</span></li>
+    {% endfor %}
+    </ul>{% endif %}
     {% include 'accounts/whole_lines.html' with lines=saved.snapshot.procurement %}
+    {% for item in saved.snapshot.scope_categories %}
+      <h3>{{ item.room_name }} · {% if LANGUAGE_CODE == 'kk' %}{{ item.title_kk }}{% else %}{{ item.title }}{% endif %}</h3>
+      {% if item.stale %}<p>{% if LANGUAGE_CODE == 'kk' %}Қайта есептеу қажет{% else %}Нужен перерасчёт{% endif %}</p>
+      {% else %}<p>{% if LANGUAGE_CODE == 'kk' %}Алдын ала мөлшерлер, бағасыз{% else %}Предварительные объёмы, без цены{% endif %}</p><ul>{% for line in item.report.materials %}<li>{{ line.title|system_text }} · {{ line.quantity }} {{ line.unit|system_text }}</li>{% endfor %}</ul>{% endif %}
+    {% endfor %}
+
   </div>
 </section>
 {% endblock %}
