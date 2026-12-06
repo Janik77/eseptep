@@ -2,7 +2,7 @@
   <configuration default="false" name="ESEPTEP Общая смета" type="PythonConfigurationType" factoryName="Python">
     <module name="eseptep" />
     <option name="SCRIPT_NAME" value="$PROJECT_DIR$/manage.py" />
-    <option name="PARAMETERS" value="runserver 127.0.0.1:8003 --noreload" />
+    <option name="PARAMETERS" value="runserver 127.0.0.1:8004 --noreload --nothreading" />
     <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
