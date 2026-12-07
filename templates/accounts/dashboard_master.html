@@ -1,42 +1,50 @@
-{% extends 'base.html' %}{% load i18n eseptep_i18n %}
+{% extends 'base.html' %}{% load static i18n eseptep_i18n %}
+{% block body_class %}journey journey--project{% endblock %}
 {% block title %}{% translate 'Кабинет мастера — ESEPTEP' %}{% endblock %}
-{% block breadcrumbs %}<nav class="breadcrumbs"><a href="{% url 'core:home' %}">{% translate 'Главная' %}</a><span>›</span><b>{% translate 'Кабинет мастера' %}</b></nav>{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/cabinet-workspace.css' %}">{% endblock %}
+{% block breadcrumbs %}<nav class="breadcrumbs"><a href="{% url 'core:home' %}">{% translate 'Главная' %}</a><span aria-hidden="true">›</span><b>{% translate 'Кабинет мастера' %}</b></nav>{% endblock %}
 
 {% block content %}
 {% translate 'Без комментария' as i18n_default_0 %}
 {% translate 'Не указан' as profile_not_set %}
 {% translate 'Общестроительные работы' as profile_specialization %}
-{% translate 'По согласованию' as profile_delivery %}
-{% if response_form.errors %}<div class="dashboard-card" role="alert"><h2>{% translate 'Отклик не отправлен' %}</h2>{{ response_form.errors }}</div>{% endif %}
-<section class="dashboard">
-  <div class="dashboard-card master-profile-card">
-    <div class="master-profile-head">
-      {% if master_profile.photo %}
-      <img src="{{ master_profile.photo.url }}" alt="{{ master_profile.full_name }}" class="master-avatar">
-      {% else %}
-      <div class="master-avatar master-avatar--placeholder">{{ master_profile.full_name|first }}</div>
-      {% endif %}
-      <div>
-        <h1>{{ master_profile.full_name }}</h1>
-        <p>{{ master_profile.city|default:profile_not_set }} · {{ master_profile.specialization|default:profile_specialization }}</p>
-        <p>{% translate 'Опыт:' %} {{ master_profile.experience_years }} {% translate 'лет · Отзывы пока не подтверждены ·' %} {% if master_profile.is_available %}{% translate 'Свободен' %}{% else %}{% translate 'Занят' %}{% endif %}</p>
-      </div>
+<section class="cabinet" data-master-cabinet>
+  <header class="cabinet__hero">
+    <div>
+      <p class="cabinet__eyebrow">{% translate 'Кабинет мастера' %}</p>
+      <h1>{% if LANGUAGE_CODE == 'kk' %}Өтінімдер мен ұсыныстар{% else %}Заявки и предложения{% endif %}</h1>
+      <p>{% if LANGUAGE_CODE == 'kk' %}Қай өтінімге жауап беру керек және қайсысын клиент қарап жатыр.{% else %}Посмотрите, кому нужно ответить и какие предложения уже у клиента.{% endif %}</p>
     </div>
-    <a class="btn btn--secondary" href="{% url 'accounts:master_profile_edit' %}">{% translate 'Редактировать профиль' %}</a>
-  </div>
+    <a class="btn btn--secondary cabinet__hero-button" href="{% url 'accounts:master_profile_edit' %}">{% translate 'Редактировать профиль' %}</a>
+  </header>
 
-  {% if turnkey_requests %}<section class="dashboard-card"><h2>{% if LANGUAGE_CODE == 'kk' %}Сізге жіберілген өтінімдер{% else %}Заявки для вас{% endif %}</h2><ul class="dashboard-list">{% for item in turnkey_requests %}<li><a class="btn btn--secondary" data-turnkey-reply href="{% url 'accounts:turnkey_reply' item.pk %}">{{ item.project.title }} · {{ item.request_snapshot.area|money }} м² · #{{ item.pk }}</a>{% include 'repairs/_entry_link.html' with repair_project_pk=item.project_id %}</li>{% endfor %}</ul></section>{% endif %}
-  <div class="dashboard-card">
-    <h2>{% translate 'Новые заявки' %}</h2>
-    <div class="dashboard-list">
+  <nav class="cabinet__tabs" aria-label="{% if LANGUAGE_CODE == 'kk' %}Кабинет бөлімдері{% else %}Разделы кабинета{% endif %}">
+    <a href="#master-inbox">{% if LANGUAGE_CODE == 'kk' %}Жауап беру керек{% else %}Нужно ответить{% endif %}</a>
+    <a href="#master-sent">{% if LANGUAGE_CODE == 'kk' %}Жауап күтілуде{% else %}Ждут решения{% endif %}</a>
+    <a href="#master-accepted">{% if LANGUAGE_CODE == 'kk' %}Қабылданғандар{% else %}Принятые{% endif %}</a>
+  </nav>
+
+  <section class="cabinet__queue" id="master-inbox" aria-labelledby="master-inbox-title">
+    <h2 id="master-inbox-title">{% if LANGUAGE_CODE == 'kk' %}Жауап беру керек{% else %}Нужно ответить{% endif %}</h2>
+    {% if response_form.errors %}<div class="cabinet__card" role="alert"><h3>{% translate 'Отклик не отправлен' %}</h3>{{ response_form.errors }}</div>{% endif %}
+    {% for item in turnkey_requests %}
+      <article class="cabinet__card cabinet__project" data-master-inbox="{{ item.pk }}">
+        <div>
+          <p class="cabinet__meta">#{{ item.pk }} · {{ item.request_snapshot.city|default:item.project.city }} · {{ item.request_snapshot.area|money }} м²</p>
+          <h3>{{ item.request_snapshot.project_title|default:item.project.title }}</h3>
+          <p>{% if LANGUAGE_CODE == 'kk' %}Келесі қадам сізде: жұмыс көлемін тексеріңіз.{% else %}Следующий шаг за вами: проверьте объём работ.{% endif %}</p>
+        </div>
+        <a class="btn btn--primary" data-turnkey-reply href="{% url 'accounts:turnkey_reply' item.pk %}">{% if LANGUAGE_CODE == 'kk' %}Өтінімді ашу{% else %}Открыть заявку{% endif %}</a>
+      </article>
+    {% endfor %}
       {% for request_item in new_requests %}
-      <article class="dashboard-item">
+      <article class="cabinet__card" data-master-legacy>
         <b>{{ request_item.project.title }}</b>
         <p>{{ request_item.project.area_m2 }} {% translate 'м² ·' %} {{ request_item.project.city }} · {{ request_item.project.get_repair_segment_display|system_text }}</p>
         <p>{% translate 'Сумма сметы:' %} {% if request_item.calculation %}₸ {{ request_item.calculation.grand_total|money }}{% else %}—{% endif %}</p>
         <small>{{ request_item.comment|default:i18n_default_0 }} · {{ request_item.created_at|date:'d.m.Y' }}</small>
 
-        <form method="post" class="master-response-form">
+        <details><summary>{% translate 'Отправить отклик' %}</summary><form method="post" class="master-response-form">
           {% csrf_token %}
           <input type="hidden" name="request_id" value="{{ request_item.id }}">
           <label class="auth-field">
@@ -48,24 +56,33 @@
             <textarea name="message" rows="3"></textarea>
           </label>
           <button type="submit" class="btn btn--primary">{% translate 'Отправить отклик' %}</button>
-        </form>
+        </form></details>
       </article>
-      {% empty %}<div class="empty-state">{% translate 'Пока нет новых заявок.' %}</div>{% endfor %}
-    </div>
-  </div>
+      {% endfor %}
+    {% if not turnkey_requests and not new_requests %}<p class="cabinet__card cabinet__quiet">{% if LANGUAGE_CODE == 'kk' %}Әзірге жауап беретін өтінім жоқ. Жаңа өтінім осы жерде көрінеді.{% else %}Сейчас нет заявок, на которые нужно ответить. Новые появятся здесь.{% endif %}</p>{% endif %}
+  </section>
+  <section class="cabinet__queue" id="master-sent" aria-labelledby="master-sent-title">
+    <h2 id="master-sent-title">{% if LANGUAGE_CODE == 'kk' %}Клиенттің шешімін күтіп тұр{% else %}Ждут решения клиента{% endif %}</h2>
+    {% for offer in awaiting %}{% include 'accounts/partials/cabinet_master_offer.html' with status='waiting' %}{% empty %}
+      <p class="cabinet__card cabinet__quiet">{% if LANGUAGE_CODE == 'kk' %}Клиенттің шешімін күткен ұсыныс жоқ.{% else %}Нет предложений, по которым нужно ждать клиента.{% endif %}</p>
+    {% endfor %}
+  </section>
+  <section class="cabinet__queue" id="master-accepted" aria-labelledby="master-accepted-title">
+    <h2 id="master-accepted-title">{% if LANGUAGE_CODE == 'kk' %}Қабылданған ұсыныстар{% else %}Принятые предложения{% endif %}</h2>
+    {% for offer in accepted %}{% include 'accounts/partials/cabinet_master_offer.html' with status='accepted' %}{% empty %}
+      <p class="cabinet__card cabinet__quiet">{% if LANGUAGE_CODE == 'kk' %}Қабылданған ұсыныстар әлі жоқ.{% else %}Клиенты пока не приняли ни одного предложения.{% endif %}</p>
+    {% endfor %}
+  </section>
+  {% if history %}<details class="cabinet__archive">
+    <summary>{% if LANGUAGE_CODE == 'kk' %}Ұсыныстар тарихы{% else %}История предложений{% endif %}</summary>
+    {% for offer in history %}{% include 'accounts/partials/cabinet_master_offer.html' with status='history' %}{% endfor %}
+  </details>{% endif %}
 
-  <div class="dashboard-card">
-    <h2>{% translate 'Мои отклики' %}</h2>
-    <div class="dashboard-list">
-      {% for response in my_responses %}
-      {% include 'repairs/_entry_link.html' with repair_project_pk=response.request.project_id %}
-      <article class="dashboard-item">
-        <b>{{ response.request.project.title }}</b>
-        <p>{% translate 'Цена: ₸' %} {{ response.price_from|money }} {% translate '· Статус:' %} {{ response.get_status_display|system_text }}</p>
-        <small>{{ response.created_at|date:'d.m.Y' }}</small>
-      </article>
-      {% empty %}<div class="empty-state">{% translate 'Вы еще не отправляли отклики.' %}</div>{% endfor %}
-    </div>
-  </div>
+  <section class="cabinet__card cabinet__profile">
+    {% if master_profile.photo %}<img src="{{ master_profile.photo.url }}" alt="" width="44" height="44">{% endif %}
+    <div><h2>{{ master_profile.full_name }}</h2>
+    <p>{{ master_profile.city|default:profile_not_set }} · {{ master_profile.specialization|default:profile_specialization }}</p>
+    <p>{% translate 'Опыт:' %} {{ master_profile.experience_years }} {% if LANGUAGE_CODE == 'kk' %}жыл{% else %}лет{% endif %} · {% if master_profile.is_available %}{% translate 'Свободен' %}{% else %}{% translate 'Занят' %}{% endif %}</p></div>
+  </section>
 </section>
 {% endblock %}

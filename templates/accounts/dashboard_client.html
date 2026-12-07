@@ -1,64 +1,72 @@
-{% extends 'base.html' %}{% load i18n eseptep_i18n %}
+{% extends 'base.html' %}{% load static i18n eseptep_i18n %}
 {% block body_class %}journey journey--project{% endblock %}
 {% block title %}{% translate 'Кабинет клиента — ESEPTEP' %}{% endblock %}
-{% block breadcrumbs %}<nav class="breadcrumbs"><a href="{% url 'core:home' %}">{% translate 'Главная' %}</a><span>›</span><b>{% translate 'Кабинет клиента' %}</b></nav>{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/cabinet-workspace.css' %}">{% endblock %}
+{% block breadcrumbs %}<nav class="breadcrumbs"><a href="{% url 'core:home' %}">{% translate 'Главная' %}</a><span aria-hidden="true">›</span><b>{% translate 'Кабинет клиента' %}</b></nav>{% endblock %}
 
 {% block content %}
 {% translate 'Без сообщения' as i18n_default_0 %}
 {% translate 'Без сообщения' as i18n_default_1 %}
-<section class="dashboard">
-  <div class="dashboard-card">
-    <h1>{% translate 'Здравствуйте,' %} {{ request.user.first_name|default:request.user.username }}!</h1>
-    <p>{% translate 'Город:' %} <b>{{ profile.city|default:'—' }}</b> {% translate '· Роль:' %} <b>{{ profile.get_role_display|system_text }}</b></p>
-  </div>
-
-  <div class="dashboard-actions dashboard-card">
-    <a class="btn btn--primary" href="{% url 'calculators:home' %}">{% translate 'Новый расчёт' %}</a>
-    <a class="btn btn--secondary" href="{% url 'projects:home' %}">{% translate 'Загрузить проект' %}</a>
-    <a class="btn btn--secondary" href="{% url 'marketplace:home' %}">{% translate 'Расчёт ремонта под ключ' %}</a>
-    <a class="btn btn--secondary" href="{% url 'accounts:client_project_create' %}">{% translate 'Создать проект' %}</a>
-  </div>
-
-  <div class="dashboard-card">
-    <h2>{% translate 'Мои проекты' %}</h2>
-    <div class="dashboard-list">
-      {% for project in projects %}
-      <article class="dashboard-item">
-        <b><a data-open-project href="{% url 'accounts:client_project' project.pk %}">{{ project.title }}</a></b>
-        <p>{{ project.area_m2 }} {% translate 'м² ·' %} {{ project.rooms }} {% translate 'комн. ·' %} {{ project.get_status_display|system_text }}</p>
-        <small>{{ project.created_at|date:'d.m.Y' }}</small>
-        {% if project.floor_receipt %}
-          <p>{{ project.floor_stage.heading }}</p>
-          <div class="dashboard-actions">
-          {% if project.floor_stage.url and project.floor_stage.code != 'demo-ready' %}
-            <a class="btn btn--primary" {% if project.floor_stage.code == 'contract' %}data-open-contract{% endif %} href="{{ project.floor_stage.url }}">{{ project.floor_stage.label }}</a>
-          {% endif %}
-          <a class="btn {% if project.floor_stage.url and project.floor_stage.code != 'demo-ready' %}btn--secondary{% else %}btn--primary{% endif %}" data-reopen-estimate href="{% url 'accounts:whole_saved' project.floor_receipt.pk %}">{% if LANGUAGE_CODE == 'kk' %}Сақталған сметаны ашу{% else %}Открыть сохранённую смету{% endif %}</a>
-          </div>
-        {% endif %}
-        {% include 'repairs/_entry_link.html' with repair_project_pk=project.pk %}
-      </article>
-      {% empty %}<div class="empty-state">{% translate 'Проектов пока нет.' %}</div>{% endfor %}
+<section class="cabinet" data-client-cabinet>
+  <header class="cabinet__hero">
+    <div>
+      <p class="cabinet__eyebrow">{% translate 'Кабинет клиента' %}</p>
+      <h1>{% if LANGUAGE_CODE == 'kk' %}Менің жобаларым{% else %}Мои проекты{% endif %}</h1>
+      <p>{% if LANGUAGE_CODE == 'kk' %}Смета, жауаптар және құжаттар өз жобасында сақталады.{% else %}Смета, ответы и документы хранятся в каждом проекте.{% endif %}</p>
     </div>
-  </div>
+    {% if projects %}<a class="btn btn--secondary cabinet__hero-button" href="{% url 'accounts:client_project_create' %}">{% translate 'Создать проект' %}</a>{% endif %}
+  </header>
 
-  <div class="dashboard-card">
-    <h2>{% translate 'Мои сметы' %}</h2>
-    <div class="dashboard-list">
-      {% for saved in whole_estimates %}<article class="dashboard-item"><b>{{ saved.project.title }}</b><p>{{ saved.snapshot.known_area }} м² · {% if LANGUAGE_CODE == 'kk' %}Еден материалдары{% else %}Материалы для пола{% endif %}</p><a href="{% url 'accounts:whole_saved' saved.pk %}">{% if LANGUAGE_CODE == 'kk' %}Смета және дүкеннің жауабы{% else %}Смета и ответ магазина{% endif %}</a></article>{% endfor %}{% for calc in calculations %}
+  {% for card in projects %}
+    {% include 'accounts/partials/cabinet_client_project.html' with card=card %}
+  {% empty %}
+    <section class="cabinet__card cabinet__empty">
+      <h2>{% if LANGUAGE_CODE == 'kk' %}Алғашқы сметаңызды жасаңыз{% else %}Начните с первой сметы{% endif %}</h2>
+      <p>{% if LANGUAGE_CODE == 'kk' %}Дайын жоспарды таңдаңыз немесе өз жоспарыңызды қосыңыз. Есепті жобаға сақтай аласыз.{% else %}Выберите типовую квартиру или загрузите свой план. Результат можно сохранить в проект.{% endif %}</p>
+      <a class="btn btn--primary" href="{% url 'projects:home' %}">{% if LANGUAGE_CODE == 'kk' %}Жоспар бойынша есептеу{% else %}Рассчитать по плану{% endif %}</a>
+      <a class="cabinet__link" href="{% url 'accounts:client_project_create' %}">{% translate 'Создать проект' %}</a>
+    </section>
+  {% endfor %}
+  {% if project_page.has_other_pages %}
+  <nav class="cabinet__paging" aria-label="{% if LANGUAGE_CODE == 'kk' %}Жоба беттері{% else %}Страницы проектов{% endif %}">
+    {% if project_page.has_previous %}<a href="?page={{ project_page.previous_page_number }}">{% if LANGUAGE_CODE == 'kk' %}Алдыңғы{% else %}Назад{% endif %}</a>{% endif %}
+    <span>{{ project_page.number }} / {{ project_page.paginator.num_pages }}</span>
+    {% if project_page.has_next %}<a href="?page={{ project_page.next_page_number }}">{% if LANGUAGE_CODE == 'kk' %}Келесі{% else %}Дальше{% endif %}</a>{% endif %}
+  </nav>
+  {% endif %}
+
+  <section class="cabinet__tools">
+    <h2>{% if LANGUAGE_CODE == 'kk' %}Жаңа есеп{% else %}Новый расчёт{% endif %}</h2>
+    <nav aria-label="{% if LANGUAGE_CODE == 'kk' %}Есептеу тәсілдері{% else %}Способы расчёта{% endif %}">
+      <a href="{% url 'calculators:home' %}">{% if LANGUAGE_CODE == 'kk' %}Материалдарды есептеу{% else %}Посчитать материалы{% endif %}</a>
+      <a href="{% url 'projects:home' %}">{% if LANGUAGE_CODE == 'kk' %}Жоспар бойынша есептеу{% else %}Рассчитать по плану{% endif %}</a>
+      <a href="{% url 'marketplace:home' %}">{% if LANGUAGE_CODE == 'kk' %}Толық жөндеуді бағалау{% else %}Оценить ремонт под ключ{% endif %}</a>
+    </nav>
+  </section>
+
+  {% if estimate_page.paginator.count %}<details class="cabinet__archive" id="client-estimates" {% if estimates_open %}open{% endif %}>
+    <summary>{% if LANGUAGE_CODE == 'kk' %}Барлық сақталған сметалар{% else %}Все сохранённые сметы{% endif %}</summary>
+    <div class="cabinet__archive-list">
+      {% for item in estimates %}
       <article class="dashboard-item">
-        <b>{{ calc.calculator_slug }}</b>
-        <p>{% translate 'Проект:' %} {{ calc.project.title }}{% if calc.result_data.selected_variant %} {% translate '· Вариант:' %} {{ calc.result_data.selected_variant_label|default:calc.result_data.selected_variant }}{% endif %}</p>
-        <a href="{% url 'accounts:calculation_detail' calc.pk %}">{% translate 'Открыть сохранённую смету' %}</a>
-        <p>{% translate 'Материалы:' %} {{ calc.materials_total|money }} {% translate '₸ · Работы:' %} {{ calc.works_total|money }} ₸</p>
-        <strong>{% translate 'Итог:' %} {{ calc.grand_total|money }} ₸</strong>
+        <b>{{ item.title|system_text }}</b><p>{{ item.project.title }} · <time datetime="{{ item.date|date:'c' }}">{{ item.date|date:'d.m.Y' }}</time></p>
+        {% if item.total != None %}<p>{% if item.indicative %}{% if LANGUAGE_CODE == 'kk' %}Белгілі бағалар бойынша{% else %}По известным ценам{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Есеп бойынша{% else %}По расчёту{% endif %}{% endif %}: <strong>{{ item.total|money }} ₸</strong></p>{% endif %}
+        <a href="{{ item.url }}">{% if item.indicative %}{% if LANGUAGE_CODE == 'kk' %}Смета және дүкеннің жауабы{% else %}Смета и ответ магазина{% endif %}{% else %}{% translate 'Открыть сохранённую смету' %}{% endif %}</a>
       </article>
-      {% empty %}{% if not whole_estimates %}<div class="empty-state">{% translate 'Смет пока нет.' %}</div>{% endif %}{% endfor %}
+      {% endfor %}
     </div>
-  </div>
+    {% if estimate_page.has_other_pages %}
+    <nav class="cabinet__paging" aria-label="{% if LANGUAGE_CODE == 'kk' %}Смета беттері{% else %}Страницы смет{% endif %}">
+      {% if estimate_page.has_previous %}<a href="?page={{ project_page.number }}&amp;estimates={{ estimate_page.previous_page_number }}#client-estimates">{% if LANGUAGE_CODE == 'kk' %}Алдыңғы{% else %}Назад{% endif %}</a>{% endif %}
+      <span>{{ estimate_page.number }} / {{ estimate_page.paginator.num_pages }}</span>
+      {% if estimate_page.has_next %}<a href="?page={{ project_page.number }}&amp;estimates={{ estimate_page.next_page_number }}#client-estimates">{% if LANGUAGE_CODE == 'kk' %}Келесі{% else %}Дальше{% endif %}</a>{% endif %}
+    </nav>{% endif %}
+  </details>{% endif %}
 
-  <div class="dashboard-card" id="client-requests">
-    <h2>{% translate 'Мои заявки' %}</h2>
+  {% if service_requests or master_responses or supplier_responses %}
+  <details class="cabinet__archive" id="client-requests" {% if focused_request or master_responses or supplier_responses %}open{% endif %}>
+    <summary>{% if LANGUAGE_CODE == 'kk' %}Өтінімдер тарихы мен жауаптар{% else %}История заявок и ответы{% endif %}</summary>
+    {% if focused_request %}<a class="cabinet__link" href="{% url 'accounts:dashboard_client' %}#client-requests">{% if LANGUAGE_CODE == 'kk' %}Барлық өтінімдерге оралу{% else %}Вернуться ко всем заявкам{% endif %}</a>{% endif %}
     <div class="dashboard-list">
       {% for req in service_requests %}
       <article class="dashboard-item">
@@ -72,9 +80,8 @@
       </article>
       {% empty %}<div class="empty-state">{% translate 'Заявок пока нет.' %}</div>{% endfor %}
     </div>
-  </div>
 
-  <div class="dashboard-card">
+    {% if master_responses or supplier_responses %}
     <h2>{% translate 'Ответы по моим заявкам' %}</h2>
 
     <h3>{% translate 'Ответы мастеров' %}</h3>
@@ -114,6 +121,7 @@
       </article>
       {% empty %}<div class="empty-state">{% translate 'Ответов поставщиков пока нет.' %}</div>{% endfor %}
     </div>
-  </div>
+    {% endif %}
+  </details>{% endif %}
 </section>
 {% endblock %}

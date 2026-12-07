@@ -1,0 +1,28 @@
+{% load eseptep_i18n %}
+<article class="cabinet__card cabinet__project" data-project-card="{{ card.project.pk }}" data-project-status="{{ card.stage.code }}">
+  <header>
+    <p class="cabinet__meta">{{ card.project.city }} · {{ card.project.area_m2|floatformat:"-2" }} м²{% if card.project.rooms %} · {% if LANGUAGE_CODE == 'kk' %}Бөлме саны{% else %}Комнат{% endif %}: {{ card.project.rooms }}{% endif %}</p>
+    <h2><a data-open-project href="{% url 'accounts:client_project' card.project.pk %}">{{ card.project.title }}</a></h2>
+  </header>
+  <div class="cabinet__stage">
+    {% if card.stage.training %}<strong class="cabinet__training">{% if LANGUAGE_CODE == 'kk' %}Оқу өтінімі{% else %}Учебная заявка{% endif %}</strong>{% endif %}
+    <span class="cabinet__status cabinet__status--{{ card.stage.code }}">{% if card.stage.translate_heading %}{{ card.stage.heading|system_text }}{% else %}{{ card.stage.heading }}{% endif %}</span>
+    {% if card.stage.detail %}<p>{{ card.stage.detail }}</p>{% endif %}
+  </div>
+  {% if card.estimate and card.estimate.total != None %}
+  <p class="cabinet__meta">{% if card.estimate.indicative %}{% if LANGUAGE_CODE == 'kk' %}Смета, белгілі бағалар бойынша{% else %}Смета, по известным ценам{% endif %}{% else %}{% if LANGUAGE_CODE == 'kk' %}Смета бойынша{% else %}По расчёту{% endif %}{% endif %}: <strong>{{ card.estimate.total|money }} ₸</strong></p>
+  {% endif %}
+  <div class="cabinet__actions">
+    {% if card.stage.code == 'demo-ready' %}
+    <a class="btn btn--primary" data-reopen-estimate href="{% url 'accounts:whole_saved' card.whole.pk %}">{% if LANGUAGE_CODE == 'kk' %}Сақталған сметаны ашу{% else %}Открыть сохранённую смету{% endif %}</a>
+    {% elif card.stage.url %}
+    <a class="btn btn--primary" data-project-next {% if card.current.target_master_id and card.stage.code != 'contract-open' and card.stage.code != 'contract-create' %}data-turnkey-receipt{% endif %} {% if card.stage.code == 'contract-open' %}data-open-contract{% endif %}{% if card.estimate.url == card.stage.url %} data-reopen-estimate{% endif %} href="{{ card.stage.url }}">{{ card.stage.label }}</a>
+    {% endif %}
+    {% if card.whole and card.stage.code != 'demo-ready' %}
+      {% url 'accounts:whole_saved' card.whole.pk as saved_url %}
+      {% if saved_url != card.stage.url %}<a class="cabinet__link" data-reopen-estimate href="{{ saved_url }}">{% if LANGUAGE_CODE == 'kk' %}Сақталған смета{% else %}Сохранённая смета{% endif %}</a>{% endif %}
+    {% elif card.estimate and card.estimate.url != card.stage.url %}
+      <a class="cabinet__link" data-reopen-estimate href="{{ card.estimate.url }}">{% if LANGUAGE_CODE == 'kk' %}Сақталған смета{% else %}Сохранённая смета{% endif %}</a>
+    {% endif %}
+  </div>
+</article>
