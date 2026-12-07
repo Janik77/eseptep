@@ -15,8 +15,10 @@ def offer_pdf(request, offer):
     style=ParagraphStyle('body',fontName='WholeOffer',fontSize=10,leading=15,spaceAfter=8)
     def p(text): return Paragraph(escape(str(text)),style)
     s=offer.snapshot;r=request.request_snapshot
-    rows=[p(tr('Предложение тестового магазина','Тест дүкенінің ұсынысы')),
-        p(r['project_title']),p(r['supplier_name']),p(offer.created_at.isoformat()),
+    heading = (tr('Предложение тестового магазина','Тест дүкенінің ұсынысы') if r.get('demo')
+               else tr('Предложение магазина','Дүкеннің ұсынысы'))
+    rows=[p(heading),p(r['project_title']),p(r['supplier_name']),
+        p(tr('Редакция: ', 'Нұсқа: ') + str(offer.revision)),p(offer.issued_at.isoformat()),
         p(tr('Это не заказ и не обязательство купить.','Бұл тапсырыс немесе сатып алу міндеттемесі емес.'))]
     # The linked saved estimate is the immutable source; never re-read the active price book.
     catalog_version = request.whole_estimate.snapshot.get('price_version')
@@ -40,6 +42,9 @@ def offer_pdf(request, offer):
             if line.get('purchase_covered_quantity'):
                 quantity += f"; {tr('к закупке', 'сатып алу')} {line['purchase_covered_quantity']} {line['unit']}"
         rows.append(p(f"{line['title']}: {quantity} × {price} ₸; {statuses[line['availability']]}; {amount} ₸"))
+        if line.get('backorder_on'):
+            rows.append(p(tr('В наличии: ', 'Қолда бар: ') + str(line['stock_now']) + '; '
+                          + tr('остаток: ', 'қалдық: ') + str(line['backorder_quantity']) + ' · ' + line['backorder_on']))
     rows += [p((tr('Сумма предложения: ','Ұсыныстың жалпы сомасы: ') if s['total'] is not None else tr('Подтверждённая часть: ','Расталған бөлігі: '))+(s['confirmed_subtotal']+' ₸' if s['confirmed_subtotal'] is not None else tr('пока нет подтверждённых цен','расталған баға әзірге жоқ'))),
              p(tr('Неподтверждённых позиций: ','Расталмаған позициялар: ')+str(s['unconfirmed'])),p(s['message'])]
     out=BytesIO();SimpleDocTemplate(out).build(rows);return out.getvalue()

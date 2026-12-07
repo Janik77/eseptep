@@ -45,6 +45,7 @@
         <input type="hidden" name="kind" value="{{ offer.kind }}">
         <input type="hidden" name="offer_id" value="{{ offer.id }}">
         <input type="hidden" name="offer_token" value="{{ offer.offer_token }}">
+        {% if offer.excluded_count %}<label class="repair-consent"><input type="checkbox" name="confirm_partial" value="yes" required> <span>{% if LANGUAGE_CODE == 'kk' %}Тек расталған позицияларды қабылдаймын{% else %}Принимаю только подтверждённые позиции{% endif %} ({{ offer.excluded_count }} {% if LANGUAGE_CODE == 'kk' %}кірмейді{% else %}не войдут в договор{% endif %})</span></label>{% endif %}
         <label class="repair-consent"><input type="checkbox" name="confirm" value="yes" required> <span>{% if LANGUAGE_CODE == 'kk' %}Құрамын, бағасын және мерзімін растаймын{% else %}Подтверждаю состав, цену и сроки{% endif %}</span></label>
         <button class="btn btn--secondary" type="submit">{% if LANGUAGE_CODE == 'kk' %}Ұсынысты қабылдау{% else %}Принять предложение{% endif %}</button>
       </form>

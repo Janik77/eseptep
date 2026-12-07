@@ -184,18 +184,32 @@ def offer_rows(repair):
             supplier__user__profile__role='supplier').select_related('supplier', 'request').order_by('-pk')[:30]
         for row in candidates:
             try:
-                lines = normalized_lines(row.snapshot['lines'])
-                total = number(row.snapshot['total'], MONEY_MAX)
+                raw_lines = row.snapshot['lines']
+                excluded_count = 0
+                total_value = row.snapshot['total']
+                if total_value is None and row.request.request_snapshot.get('demo') is False:
+                    confirmed = [line for line in raw_lines if line.get('line_total') is not None]
+                    excluded_count = len(raw_lines) - len(confirmed)
+                    if not excluded_count:
+                        continue
+                    raw_lines = confirmed
+                    total_value = row.snapshot['confirmed_subtotal']
+                lines = normalized_lines(raw_lines)
+                total = number(total_value, MONEY_MAX)
                 if total != line_total(lines):
                     continue
             except (KeyError, TypeError, ValueError):
                 continue
+            first_date = row.snapshot.get('delivery_date') if any(Decimal(line.get('stock_now', '0')) > 0 for line in lines) else None
             final_date = max([row.snapshot.get('delivery_date') or '',
                               *(line['backorder_on'] for line in lines if line.get('backorder_on'))])
             yield {'kind': 'materials', 'id': row.pk, 'provider': row.supplier.company_name,
                    'partner': row.supplier.user_id, 'request': row.request_id, 'total': str(total),
-                   'lines': lines, 'description': str(row.snapshot.get('message') or '')[:2000],
-                   **({'delivery_date': final_date} if final_date else {})}
+                   'lines': lines, 'offer_revision': row.revision,
+                   **({'excluded_count': excluded_count} if excluded_count else
+                      {'description': str(row.snapshot.get('message') or '')[:2000]}),
+                   **({'delivery_date': final_date} if final_date else {}),
+                   **({'first_delivery_date': first_date} if first_date else {})}
     if not repair.agreements.filter(kind='works').exists():
         candidates = MasterResponse.objects.filter(**identity, **master_mode,
             request__request_type__in=('master', 'full_repair'), request__target_master_id=F('master_id'),
@@ -304,8 +318,9 @@ def perform(user, project_id, data, upload=None):
                     project_id=repair.project_id, client=user).first()
         if not request:
             raise InvalidAction
-        # Re-read after locking against legacy request mutation.
-        if match not in list(offer_rows(repair)):
+        # Both supplier publication and acceptance lock the same request.
+        # offer_rows reads only the current reply, never an archived revision.
+        if match not in list(offer_rows(repair)) or (match.get('excluded_count') and data.get('confirm_partial') != 'yes'):
             raise InvalidAction
         config = {'supplier_offer_id': match['id']} if match['kind'] == 'materials' else {'master_response_id': match['id']}
         a = Agreement.objects.create(repair=repair, partner_id=match['partner'], request=request,
@@ -315,7 +330,8 @@ def perform(user, project_id, data, upload=None):
         request.status = 'accepted'
         request.save(update_fields=['status'])
         Terms.objects.create(agreement=a, revision=1, total=match['total'], lines=match['lines'],
-            description=match['description'], ends_on=match.get('delivery_date'), proposed_by_id=match['partner'], accepted_by=user, accepted_at=timezone.now())
+            description=match.get('description',''), starts_on=match.get('first_delivery_date'), ends_on=match.get('delivery_date'),
+            proposed_by_id=match['partner'], accepted_by=user, accepted_at=timezone.now())
         payload = {'revision': 1}
     else:
         a, related = reference_row(repair, user, role, action, data)

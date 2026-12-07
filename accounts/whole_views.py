@@ -13,7 +13,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST, require_GET
 from django.utils.translation import get_language
-from .models import ClientProject, SavedWholeEstimate, WholeSupplierOffer, ServiceRequest, UserProfile
+from django.utils import timezone
+from .models import ClientProject, SavedWholeEstimate, WholeSupplierOffer, WholeSupplierOfferRevision, ServiceRequest, UserProfile
 from .views import role_required
 from .release_recipients import live_market_enabled, whole_supplier
 from projects.room_scope_views import active_revision, current_key, SCOPE
@@ -289,8 +290,10 @@ def whole_request(request, pk):
     elif request.method=='POST':
         try:
             token=signing.loads(request.POST.get('token',''),salt='whole-response-v1',max_age=3600)
-            if token != {'request':req.pk,'supplier':req.target_supplier_id,'digest':digest(req.request_snapshot)}:
+            base_token={'request':req.pk,'supplier':req.target_supplier_id,'digest':digest(req.request_snapshot)}
+            if not isinstance(token, dict) or token != {**base_token, 'revision': token.get('revision')}:
                 raise ValueError
+            revising = request.POST.get('action') == 'revise_offer'
             result=offer_snapshot(request.POST,req.request_snapshot)
         except (signing.BadSignature,ValueError):
             error=tr('Проверьте цены, количество, наличие и дату. Для упаковок нужно целое число.', 'Бағаны, санын, қолжетімділігін және күнін тексеріңіз. Қаптама саны бүтін болуы керек.')
@@ -303,26 +306,58 @@ def whole_request(request, pk):
                 if digest(req.request_snapshot)!=token['digest']:
                     return HttpResponseBadRequest(tr('Состав запроса изменился.', 'Сұраныс құрамы өзгерді.'))
                 existing=WholeSupplierOffer.objects.filter(request=req,supplier_id=req.target_supplier_id).first()
-                if not existing:
-                    if req.status not in ('new','viewed','responded'):
-                        return HttpResponseBadRequest(tr('Заявка закрыта.', 'Өтінім жабылды.'))
+                if not revising and existing:
+                    return redirect('accounts:whole_request',pk=pk)
+                if req.status not in ('new','viewed','responded'):
+                    return HttpResponseBadRequest(tr('Заявка закрыта.', 'Өтінім жабылды.'))
+                if revising:
+                    if req.request_snapshot.get('demo') is not False or not existing:
+                        return HttpResponseBadRequest(tr('Ответ недоступен для обновления.', 'Жауапты жаңарту мүмкін емес.'))
+                    if result == existing.snapshot:
+                        return redirect('accounts:whole_request',pk=pk)
+                    if existing.revision != token['revision']:
+                        return HttpResponseBadRequest(tr('Ответ уже обновлён. Откройте текущую версию.', 'Жауап жаңартылды. Ағымдағы нұсқаны ашыңыз.'))
+                    WholeSupplierOfferRevision.objects.create(offer=existing, revision=existing.revision,
+                        snapshot=existing.snapshot, issued_at=existing.issued_at)
+                    existing.revision += 1
+                    existing.revised_at = timezone.now()
+                    existing.snapshot = result
+                    existing.save(update_fields=['revision','revised_at','snapshot'])
+                else:
+                    if token['revision'] != 0:
+                        return HttpResponseBadRequest(tr('Откройте запрос заново.', 'Сұранысты қайта ашыңыз.'))
                     WholeSupplierOffer.objects.create(request=req,supplier=req.target_supplier,snapshot=result)
                     req.status='responded';req.save(update_fields=['status'])
             return redirect('accounts:whole_request',pk=pk)
     offer=WholeSupplierOffer.objects.filter(request=req,supplier_id=req.target_supplier_id).first()
-    quote_lines = [{**row, 'entered_quantity': request.POST.get('offered_quantity_'+row['line_id'],'')[:13] if error else '', 'entered_price': request.POST.get('price_'+row['line_id'],'')[:12] if error else '',
-                    'entered_availability': request.POST.get('availability_'+row['line_id'],'unknown') if error else 'unknown',
-                    'entered_stock': request.POST.get('in_stock_'+row['line_id'],'')[:13] if error else '',
-                    'entered_backorder_on': request.POST.get('backorder_on_'+row['line_id'],'')[:10] if error else ''}
-                   for row in req.request_snapshot['lines']]
+    offer_history=offer.history.order_by('-revision') if offer else ()
+    can_revise=bool(recipient and offer and req.request_snapshot.get('demo') is False
+                    and req.status == ServiceRequest.Status.RESPONDED)
+    prior_lines = {row['line_id']: row for row in offer.snapshot['lines']} if can_revise else {}
+    def form_row(row):
+        key=row['line_id']
+        prior=prior_lines.get(key,{})
+        def entered(field, default='', limit=13):
+            value=request.POST.get(field+'_'+key,'') if error else default
+            return str(value or '')[:limit]
+        pack_key='purchase_quantity' if 'purchase_quantity' in row else 'quantity'
+        return {**row, 'entered_quantity':entered('offered_quantity',prior.get(pack_key,'')),
+                'entered_price':entered('price',prior.get('unit_price'),12),
+                'entered_availability':entered('availability',prior.get('availability','unknown'),12),
+                'entered_stock':entered('in_stock',prior.get('stock_now')),
+                'entered_backorder_on':entered('backorder_on',prior.get('backorder_on'),10)}
+    prior=offer.snapshot if can_revise else {}
     return render(request,'accounts/whole_request.html',{'service_request':req,'snapshot':req.request_snapshot,
-        'offer':offer,'comparison':compare_terms(req.request_snapshot, offer.snapshot) if offer else None,'is_recipient':recipient,'error':error,'quote_lines':quote_lines,
+        'offer':offer,'offer_history':offer_history,'can_revise':can_revise,
+        'comparison':compare_terms(req.request_snapshot, offer.snapshot) if offer else None,'is_recipient':recipient,
+        'error':error,'quote_lines':[form_row(row) for row in req.request_snapshot['lines']],
         'offer_accept':accept_context(request.user, req) if offer and not recipient else None,
         'contract_state':material_contract_state(request.user, req) if not recipient else None,
         'stage':project_stage(request.user, req.whole_estimate, req) if not recipient else None,
-        'entered_delivery_date':request.POST.get('delivery_date','')[:10] if error else '',
-        'entered_message':request.POST.get('message','')[:2000] if error else '',
-        'token':signing.dumps({'request':req.pk,'supplier':req.target_supplier_id,'digest':digest(req.request_snapshot)},salt='whole-response-v1')})
+        'entered_delivery_date':(request.POST.get('delivery_date','') if error else prior.get('delivery_date',''))[:10],
+        'entered_message':(request.POST.get('message','') if error else prior.get('message',''))[:2000],
+        'token':signing.dumps({'request':req.pk,'supplier':req.target_supplier_id,'digest':digest(req.request_snapshot),
+                               'revision':offer.revision if offer else 0},salt='whole-response-v1')})
 
 
 @role_required(UserProfile.Role.CLIENT)
@@ -338,11 +373,13 @@ def saved_whole_pdf(request, pk):
 
 @login_required
 @require_GET
-def whole_offer_pdf(request, pk):
+def whole_offer_pdf(request, pk, revision=None):
     req,_=accessible_request(request,pk)
     offer=get_object_or_404(WholeSupplierOffer,request=req,supplier_id=req.target_supplier_id)
+    if revision is not None and revision != offer.revision:
+        offer=get_object_or_404(offer.history,revision=revision)
     from .whole_pdf import offer_pdf
     response=HttpResponse(offer_pdf(req,offer),content_type='application/pdf')
-    response['Content-Disposition']=f'attachment; filename="supplier-offer-{pk}.pdf"'
+    response['Content-Disposition']=f'attachment; filename="supplier-offer-{pk}-r{offer.revision}.pdf"'
     response['Cache-Control']='private, no-store'
     return response

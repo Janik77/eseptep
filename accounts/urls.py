@@ -53,4 +53,5 @@ urlpatterns += [
     path('whole/<int:pk>/pdf/',whole_views.saved_whole_pdf,name='saved_whole_pdf'),
     path('whole-requests/<int:pk>/',whole_views.whole_request,name='whole_request'),
     path('whole-requests/<int:pk>/pdf/',whole_views.whole_offer_pdf,name='whole_offer_pdf'),
+    path('whole-requests/<int:pk>/revisions/<int:revision>/pdf/',whole_views.whole_offer_pdf,name='whole_offer_revision_pdf'),
 ]

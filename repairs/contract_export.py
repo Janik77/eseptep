@@ -53,6 +53,7 @@ def report(contract, rev):
                       else word(lang, 'Демонстрационный документ. Не подписан.', 'Сынақ құжаты. Қол қойылмаған.')))]
     labels = headings(lang)
     if contract.agreement.kind == 'materials':
+        labels['starts_on'] = word(lang, 'Начало поставки', 'Жеткізудің басталуы')
         labels['ends_on'] = word(lang, 'Доставить не позднее', 'Жеткізудің соңғы күні')
     if contract.template_version_id:
         rows.append(('body', word(lang, 'Версия шаблона', 'Үлгі нұсқасы') + f': {contract.template_version.revision}'))
