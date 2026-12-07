@@ -146,7 +146,14 @@ try {
   assert.equal(countCalculations(),before+1);
   const savedUrl=page.url();
   await page.goto(`${base}/accounts/dashboard/client/`);
-  await page.locator(`a[href="${new URL(savedUrl).pathname}"]`).click();
+  const savedPath=new URL(savedUrl).pathname;
+  const projectEstimate=page.locator(`[data-project-next][data-reopen-estimate][href="${savedPath}"]`);
+  await projectEstimate.waitFor({state:'visible'});
+  assert.equal(await projectEstimate.count(),1,'only one primary estimate action on the project card');
+  const archiveEstimate=page.locator(`details.cabinet__archive a[href="${savedPath}"]`);
+  assert.equal(await archiveEstimate.count(),1,'same saved estimate remains in the archive');
+  await projectEstimate.click();
+  await page.waitForURL(url=>url.pathname===savedPath);
   await page.reload();
   await switchLanguage(page,'kk');
   assert.equal(countCalculations(),before+1,'refresh and language must not duplicate');
