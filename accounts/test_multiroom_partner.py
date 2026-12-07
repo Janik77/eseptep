@@ -247,3 +247,139 @@ class MultiroomPartnerTest(TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
         self.assertEqual(self.client.post(reply_url, payload).status_code, 404)
+
+    def test_admin_versions_reprice_new_estimate_without_repricing_saved_agreement(self):
+        from django.test import Client
+        from calculators.models import PriceBook
+
+        buyer = User.objects.create_user('edition-fixture-buyer')
+        vendor = User.objects.create_user('fixture-shop')
+        admin = User.objects.create_superuser('edition-fixture-admin')
+        UserProfile.objects.create(user=buyer, role='client')
+        UserProfile.objects.create(user=vendor, role='supplier')
+        SupplierProfile.objects.create(user=vendor, company_name='Edition fixture', city='Shymkent', address='Synthetic', is_active=True)
+        city = PilotCity.objects.create(key=city_key('Shymkent'), name='Shymkent', enabled=True)
+        project = ClientProject.objects.create(user=buyer, title='Edition fixture', city=city.name, area_m2=5, rooms=1)
+        Repair.objects.create(project=project, city=city, enabled=True)
+        uploader = ProjectUpload.objects.create(user=buyer, ai_summary={})
+        admin_client = Client()
+        admin_client.force_login(admin)
+        slug = 'laminat-spc-parket'
+        recipe = reverse('admin:calculators_recipecalculator_change', args=[slug])
+        book_add = reverse('admin:calculators_pricebook_add')
+        book_list = reverse('admin:calculators_pricebook_changelist')
+
+        def publish(version, rate, reserve, coverage, price):
+            created = admin_client.post(book_add, {
+                'store_name': 'Synthetic Store', 'version': version, 'price_date': '2026-01-01',
+                'source_note': 'Synthetic acceptance fixture',
+                'entries-TOTAL_FORMS': '1', 'entries-INITIAL_FORMS': '0',
+                'entries-MIN_NUM_FORMS': '0', 'entries-MAX_NUM_FORMS': '1000',
+                'entries-0-calculator_slug': slug, 'entries-0-material_key': 'mat_0067',
+                'entries-0-variant_key': '', 'entries-0-unit': 'м²', 'entries-0-price': price,
+                'entries-0-pack_coverage': coverage, 'entries-0-price_basis': 'canonical', '_save': '1',
+            })
+            self.assertEqual(created.status_code, 302, getattr(created, 'context_data', {}).get('errors'))
+            book = PriceBook.objects.get(version=version)
+            self.assertIsNone(book.published_at)
+            self.assertEqual(admin_client.post(book_list, {
+                'action': 'activate', '_selected_action': str(book.pk), 'index': '0',
+            }).status_code, 302)
+            book.refresh_from_db()
+            self.assertTrue(book.is_active and book.published_at)
+            r = admin_client.post(recipe, {
+                'action': 'save', 'revision': str(admin_client.get(recipe).context['entry'].draft_revision), 'material': 'mat_0067', 'variant': '', 'mode': 'area',
+                'rate': rate, 'reserve': reserve, 'rounding': 'native', 'source': 'Synthetic acceptance fixture',
+            })
+            self.assertEqual(r.status_code, 302, getattr(r, 'context_data', {}).get('form'))
+            preview = admin_client.post(recipe, {'action': 'preview', 'input_area': '5'})
+            self.assertTrue(preview.context['token'])
+            self.assertEqual(admin_client.post(recipe, {
+                'action': 'publish', 'token': preview.context['token'],
+                'revision': str(preview.context['entry'].draft_revision),
+            }).status_code, 302)
+            readonly = reverse('admin:calculators_pricebook_change', args=[book.pk])
+            self.assertNotContains(admin_client.get(readonly), 'name="entries-0-price"')
+            return book
+
+        def estimate(expected, estimate_id=''):
+            url = reverse('projects:room_scope', args=[uploader.pk]) + f'?project={project.pk}'
+            result = self.client.post(url, {
+                'action': 'calculate', 'estimate_id': str(estimate_id),
+                'room-0-area_m2': '5', 'room-0-floor_sku': 'laminate',
+            }, follow=True)
+            self.assertEqual(result.status_code, 200)
+            source = result.context['estimate']
+            item = source.snapshot['procurement'][0]
+            self.assertEqual((item['quantity'], item['purchase_quantity'], item['pack_coverage'],
+                              item['unit_price'], item['line_total']), expected)
+            saved_url = reverse('accounts:save_whole', args=[source.pk])
+            self.assertEqual(self.client.post(saved_url, {'project_id': project.pk, 'next': 'save'}).status_code, 302)
+            return SavedWholeEstimate.objects.get(project=project, source=source)
+
+        def number_text(text):
+            return ''.join(text.split()).replace(',', '.')
+
+        def pdf_text(saved):
+            pdf = self.client.get(reverse('accounts:saved_whole_pdf', args=[saved.pk]))
+            self.assertEqual(pdf.status_code, 200)
+            return number_text(' '.join(page.extract_text() for page in PdfReader(BytesIO(pdf.content)).pages))
+
+        def docx_text():
+            response = self.client.get(reverse('repairs:contract_download', args=[project.pk, 'materials', 1, 'docx']))
+            self.assertEqual(response.status_code, 200)
+            with ZipFile(BytesIO(response.content)) as archive:
+                return number_text(archive.read('word/document.xml').decode())
+
+        first_book = publish('fixture-prices-r1', '1', '20', '2.4', '1999.99')
+        self.client.force_login(buyer)
+        first = estimate(('6', '3', '2.4', '4799.98', '14399.94'))
+        first_snapshot = deepcopy(first.snapshot)
+        self.assertIn('14399.94', pdf_text(first))
+        review = reverse('accounts:whole_preview', args=[first.pk])
+        prepared = self.client.get(review, {'select': '1', 'line': ['0']})
+        self.assertEqual(self.client.post(review, {'token': prepared.context['token'], 'confirm': 'yes'}).status_code, 302)
+        req = ServiceRequest.objects.get(project=project)
+        reply = reverse('accounts:whole_request', args=[req.pk])
+        self.client.force_login(vendor)
+        partner = self.client.get(reply)
+        self.assertEqual(self.client.post(reply, {
+            'token': partner.context['token'], 'price_0': '5100', 'availability_0': 'available',
+            'delivery_date': (timezone.localdate() + timedelta(days=5)).isoformat(),
+        }).status_code, 302)
+        offer = WholeSupplierOffer.objects.get(request=req)
+        offer_snapshot = deepcopy(offer.snapshot)
+        self.assertEqual(offer_snapshot['total'], '15300.00')
+        self.client.force_login(buyer)
+        offer_form = self.client.get(reply).context['offer_accept']
+        self.assertEqual(self.client.post(reply, {'action': 'accept_materials', 'offer_token': offer_form['offer_token'],
+                                                  'token': offer_form['token'], 'confirm': 'yes'}).status_code, 302)
+        action = reverse('repairs:contract_action', args=[project.pk, 'materials'])
+        self.assertEqual(self.client.post(action, {'action': 'create', 'style': 'template', 'language': 'ru'}).status_code, 302)
+        contract = DemoContract.objects.get(agreement__request=req)
+        self.assertEqual(contract.confirmed_snapshot['total'], '15300.00')
+        self.assertIn('15300', docx_text())
+        original_word_xml = docx_text()
+        agreement_before = deepcopy(contract.confirmed_snapshot)
+        request_before = deepcopy(req.request_snapshot)
+
+        publish('fixture-prices-r2', '1.10', '10', '3.1', '2200')
+        first_book.refresh_from_db()
+        self.assertFalse(first_book.is_active)
+        second = estimate(('6.05', '2', '3.1', '6820', '13640.00'), first.source_id)
+        self.assertNotEqual(second.pk, first.pk)
+        self.assertIn('13640', pdf_text(second))
+        old = self.client.get(reverse('accounts:whole_saved', args=[first.pk]))
+        self.assertEqual(old.status_code, 200)
+        first.refresh_from_db()
+        req.refresh_from_db()
+        offer.refresh_from_db()
+        contract.refresh_from_db()
+        self.assertEqual((first.snapshot, req.request_snapshot, offer.snapshot, contract.confirmed_snapshot),
+                         (first_snapshot, request_before, offer_snapshot, agreement_before))
+        self.assertIn('14399.94', pdf_text(first))
+        self.assertIn('14399.94', number_text(old.content.decode()))
+        self.assertEqual(self.client.get(reply).context['offer'].snapshot, offer_snapshot)
+        self.assertEqual(docx_text(), original_word_xml)
+        self.assertIn('15300', docx_text())
+        self.assertNotIn('13640', docx_text())
