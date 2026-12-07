@@ -8,13 +8,16 @@
 <section class="page-hero page-hero--compact turnkey-hero">
     <span class="hero__badge">{% translate 'Ремонт под ключ' %}</span>
     <h1>{% translate 'Предварительная оценка бюджета ремонта' %}</h1>
+    {% if turnkey_project %}<p><a href="{% url 'accounts:client_project' turnkey_project.pk %}">{{ turnkey_project.title }}</a> · {{ turnkey_project.city|system_text }} · {{ turnkey_project.area_m2|money }} м²</p>{% else %}
     <p>{% if LANGUAGE_CODE == 'kk' %}Қаланы таңдап, пәтер ауданын көрсетіңіз. Жұмыс пен материалдарға арналған алдын ала бюджетті көресіз.{% else %}Выберите город и укажите площадь. Покажем предварительный бюджет на работы и материалы.{% endif %}</p>
+{% endif %}
 </section>
 
 <section class="turnkey-layout" aria-label="{% translate 'Расчёт ремонта под ключ' %}">
     <form data-preview-form class="calc-form turnkey-form" method="post">
         {% csrf_token %}
         {% if form_errors %}<div role="alert">{% for error in form_errors.values %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+        {% if turnkey_project %}<input type="hidden" name="project" value="{{ turnkey_project.pk }}"><input type="hidden" name="city" value="{{ form_data.city }}"><input type="hidden" name="area" value="{{ form_data.area }}">{% else %}
         <label>
             <span>{% translate 'Город' %}</span>
             <select name="city">
@@ -28,6 +31,7 @@
             <span>{% translate 'Квадратура квартиры' %}</span>
             <input type="text" inputmode="decimal" name="area" value="{{ form_data.area }}" placeholder="{% translate 'Например: 60' %}" required>
         </label>
+        {% endif %}
         <button class="btn btn--primary" type="submit">{% translate 'Рассчитать' %}</button>
     </form>
 
@@ -56,6 +60,7 @@
                         <li>{{ item|system_text }}</li>
                     {% endfor %}
                 </ul>
+                <p>{% if LANGUAGE_CODE == 'kk' %}{{ package.scope.exclusion_kk }}{% else %}{{ package.scope.exclusion_ru }}{% endif %}</p>
                 {% if package.quote_url %}<a class="btn btn--primary" href="{{ package.quote_url }}" data-turnkey-quote="{{ package.key }}">{% if LANGUAGE_CODE == 'kk' %}Шеберден ұсыныс сұрау{% else %}Запросить предложение мастера{% endif %}</a>{% elif package.master_unavailable %}<p>{% if LANGUAGE_CODE == 'kk' %}Қалаңызда әзірге қосылған шебер жоқ. Құнын тек бағдар ретінде пайдаланыңыз.{% else %}В этом городе пока нет подключённого мастера. Расчёт остаётся у вас для ориентира.{% endif %}</p>{% endif %}
             </div>
         </details>

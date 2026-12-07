@@ -1,12 +1,13 @@
 {% extends 'base.html' %}
 {% block content %}<section class="dashboard"><div class="dashboard-card">
-<a href="{% url 'marketplace:home' %}">{% if LANGUAGE_CODE == 'kk' %}Бюджетке оралу{% else %}Вернуться к бюджету{% endif %}</a>
+<a href="{% url 'marketplace:home' %}{% if bound_project %}?project={{ bound_project.pk }}{% endif %}">{% if LANGUAGE_CODE == 'kk' %}Бюджетке оралу{% else %}Вернуться к бюджету{% endif %}</a>
 <h1>{% if LANGUAGE_CODE == 'kk' %}Шеберге өтінімді тексеріңіз{% else %}Проверьте запрос мастеру{% endif %}</h1>
 <p>{% if LANGUAGE_CODE == 'kk' %}Алушы{% else %}Получатель{% endif %}: <strong>{{ snapshot.recipient }}</strong></p>
 {% include "accounts/turnkey_summary.html" %}
 {% if demo_request %}<p>{% if LANGUAGE_CODE == 'kk' %}Тек сынақ шеберінің кабинетіне. Хабарлама, төлем және келісімшарт жоқ.{% else %}Только в кабинет тестового мастера. Без внешнего сообщения, оплаты и договора.{% endif %}</p>{% else %}<p>{% if LANGUAGE_CODE == 'kk' %}Өтінім осы шебердің кабинетіне жіберіледі. Төлем алынбайды.{% else %}Заявка появится в кабинете указанного мастера. Оплата не взимается.{% endif %}</p>{% endif %}
 <form method="post" class="auth-form">{% csrf_token %}<input type="hidden" name="quote" value="{{ token }}">
-{% if pilot_projects %}
+{% if bound_project %}<p>{% if LANGUAGE_CODE == 'kk' %}Жоба{% else %}Проект{% endif %}: <strong>{{ bound_project.title }}</strong></p>
+{% elif pilot_projects %}
 <label for="repair-project">{% if LANGUAGE_CODE == 'kk' %}Жобаны таңдаңыз{% else %}Выберите проект{% endif %}</label>
 <select id="repair-project" name="repair_project">
 <option value="">{% if LANGUAGE_CODE == 'kk' %}Жаңа жоба{% else %}Новый проект{% endif %}</option>

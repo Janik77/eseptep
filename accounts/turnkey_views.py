@@ -1,5 +1,6 @@
 """Closed-pilot turnkey replies. No external message, deposit or agreement."""
 import hashlib
+from decimal import Decimal
 
 from django.conf import settings
 from django.core import signing
@@ -37,14 +38,29 @@ def quote_master(city):
     return live_master(city) if live_market_enabled() else meeting_master()
 
 
-def signed_quote(estimate, city, provider):
+def turnkey_project(user, pk, *, lock=False):
+    from repairs.services import scoped_repair
+    key = str(pk)
+    if not key.isascii() or not key.isdigit() or len(key) > 18:
+        raise Http404
+    repair, role = scoped_repair(user, int(key), lock=lock)
+    if role != 'client':
+        raise Http404
+    return repair.project
+
+
+def signed_quote(estimate, city, provider, *, scope=None, project=None):
     snapshot = {
         'schema': LIVE_SCHEMA if live_market_enabled() else SCHEMA, 'area': estimate['area'], 'city': city,
         'package': estimate['repair_level_key'], 'rate': estimate['rate_per_m2'],
         'budget': estimate['total'], 'rate_version': estimate['configuration']['version'],
         'recipient': provider.full_name, 'recipient_id': provider.pk,
     }
-    return signing.dumps(snapshot, salt=SALT)
+    if scope is not None:
+        snapshot['scope'] = scope
+    if project is not None:
+        snapshot['project_id'] = project.pk
+    return signing.dumps(snapshot, salt=SALT, compress=True)
 
 
 def valid_snapshot(token, master):
@@ -73,7 +89,15 @@ def preview(request):
     pilot_projects = [row.project for row in Repair.objects.filter(project__user=request.user,
                       enabled=True, city__enabled=True, city__key=city_key(snapshot['city'])).select_related('project','city')
                       if city_key(row.project.city) == row.city.key]
+    project_id = snapshot.get('project_id')
+    bound_project = turnkey_project(request.user, project_id) if project_id is not None else None
+    if bound_project and (snapshot['city'] != bound_project.city or Decimal(snapshot['area']) != bound_project.area_m2):
+        return HttpResponseBadRequest(tr('Данные проекта изменились. Пересчитайте бюджет.', 'Жоба деректері өзгерді. Бюджетті қайта есептеңіз.'))
     selected = request.POST.get('repair_project', '') if request.method == 'POST' else ''
+    if bound_project:
+        if selected and selected != str(bound_project.pk):
+            raise Http404
+        selected = str(bound_project.pk)
     if selected and not any(str(project.pk) == selected for project in pilot_projects):
         raise Http404
     identity = f'{request.user.pk}:{digest(snapshot)}' + (f':repair:{selected}' if selected else '')
@@ -88,6 +112,8 @@ def preview(request):
                 if role != 'client' or city_key(repair.project.city) != city_key(snapshot['city']):
                     raise Http404
                 project = repair.project
+                if bound_project and (snapshot['city'] != project.city or Decimal(snapshot['area']) != project.area_m2):
+                    return HttpResponseBadRequest(tr('Данные проекта изменились. Пересчитайте бюджет.', 'Жоба деректері өзгерді. Бюджетті қайта есептеңіз.'))
             lock_price_configuration()
             master = quote_master(snapshot['city'])
             if not master or master.pk != snapshot['recipient_id'] or master.full_name != snapshot['recipient']:
@@ -108,7 +134,7 @@ def preview(request):
                 request_type=ServiceRequest.RequestType.FULL_REPAIR, target_master=master,
                 pilot_key=key, request_snapshot=snapshot)
         return redirect('accounts:turnkey_request', pk=req.pk)
-    return render(request, 'accounts/turnkey_preview.html', {'snapshot':snapshot, 'token':token, 'pilot_projects':pilot_projects, 'demo_request': snapshot['schema'] == SCHEMA})
+    return render(request, 'accounts/turnkey_preview.html', {'snapshot':snapshot, 'token':token, 'pilot_projects':pilot_projects, 'bound_project':bound_project, 'demo_request': snapshot['schema'] == SCHEMA})
 
 
 @require_http_methods(['GET', 'POST'])

@@ -21,7 +21,7 @@
       {% if c.agreement %}
       <p>{{ c.agreement.provider }}</p>
       <a class="btn {% if c.saved %}btn--primary{% else %}btn--secondary{% endif %}" href="{% url 'repairs:contract_show' project_id c.key %}">{% if c.saved %}{{ labels.open }}{% else %}{{ c.label }}{% endif %}</a>
-      {% else %}<p class="repair-muted">{{ labels.none }}</p>{% if c.has_offer %}<a class="btn btn--secondary" href="{% url 'repairs:detail' project_id %}#offer-{{ c.key }}">{% if LANGUAGE_CODE == 'kk' %}Жобадағы ұсыныстар{% else %}Предложения в проекте{% endif %}</a>{% elif c.key == 'works' %}<a class="btn btn--secondary" href="{% url 'marketplace:home' %}">{% if LANGUAGE_CODE == 'kk' %}Жөндеуді толық есептеу{% else %}Рассчитать ремонт под ключ{% endif %}</a>{% else %}<a class="btn btn--secondary" href="{% url 'accounts:dashboard_client' %}">{% if LANGUAGE_CODE == 'kk' %}Менің жобаларым{% else %}Мои проекты{% endif %}</a>{% endif %}{% endif %}
+      {% else %}<p class="repair-muted">{{ labels.none }}</p>{% if c.has_offer %}<a class="btn btn--secondary" href="{% url 'repairs:detail' project_id %}#offer-{{ c.key }}">{% if LANGUAGE_CODE == 'kk' %}Жобадағы ұсыныстар{% else %}Предложения в проекте{% endif %}</a>{% elif c.key == 'works' %}<a class="btn btn--secondary" href="{% url 'marketplace:home' %}?project={{ project_id }}">{% if LANGUAGE_CODE == 'kk' %}Жөндеуді толық есептеу{% else %}Рассчитать ремонт под ключ{% endif %}</a>{% else %}<a class="btn btn--secondary" href="{% url 'accounts:dashboard_client' %}">{% if LANGUAGE_CODE == 'kk' %}Менің жобаларым{% else %}Мои проекты{% endif %}</a>{% endif %}{% endif %}
     </article>
     {% endfor %}
   </div>

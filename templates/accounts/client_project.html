@@ -68,6 +68,7 @@
   {% endif %}
   {% may_open_repair request.user project.pk as repair_access %}
   {% if repair_access %}
+  <a class="btn btn--secondary" data-project-turnkey href="{% url 'marketplace:home' %}?project={{ project.pk }}">{% if LANGUAGE_CODE == 'kk' %}Толық жөндеу бюджетін есептеу{% else %}Рассчитать бюджет ремонта под ключ{% endif %}</a>
   <a class="btn btn--secondary" data-repair-entry href="{% url 'repairs:detail' project.pk %}">{% if LANGUAGE_CODE == 'kk' %}Менің жөндеуім{% else %}Мой ремонт{% endif %}</a>
   {% endif %}
 </section>
