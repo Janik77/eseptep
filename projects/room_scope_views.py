@@ -67,7 +67,7 @@ REVIEW_LABELS = {
 CURRENT_KEY = 'whole_room_scope_id'
 GEOMETRY_FIELDS = ('name', 'area_m2', 'length_m', 'width_m', 'perimeter_m', 'height_m',
                    'door_width_m', 'door_height_m', 'window_width_m', 'window_height_m',
-                   'wall_area_m2')
+                   'door_count', 'window_count', 'openings_m2', 'wall_area_m2')
 WORK_FIELDS = {'floor': 'floor_sku', 'walls': 'walls_sku', 'ceiling': 'ceiling_sku'}
 
 
@@ -136,9 +136,10 @@ def _input(rooms):
         if 'walls' in works and room.get('wall_area_m2'):
             works['walls']['area_m2'] = room['wall_area_m2']
         openings = [
-            {'width_m': room.get(f'{kind}_width_m'), 'height_m': room.get(f'{kind}_height_m'), 'count': 1}
+            {'width_m': room.get(f'{kind}_width_m'), 'height_m': room.get(f'{kind}_height_m'),
+             'count': room.get(f'{kind}_count') or 1}
             for kind in ('door', 'window')
-            if room.get(f'{kind}_width_m') or room.get(f'{kind}_height_m')
+            if any(room.get(f'{kind}_{field}') for field in ('width_m','height_m','count'))
         ]
         data.append({**room, 'name': room.get('name') or tr('Комната', 'Бөлме'),
                      'works': works, 'openings': openings})

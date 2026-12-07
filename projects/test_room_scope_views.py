@@ -98,3 +98,44 @@ class UnifiedRoomJourney(TestCase):
         self.upload.refresh_from_db()
         changed = WholePlanEstimate.objects.get(pk=self.upload.ai_summary[CURRENT_KEY])
         self.assertTrue(changed.snapshot['scope_categories'][0]['stale'])
+
+    def test_two_windows_deduct_once_and_preserve_existing_estimate(self):
+        from decimal import Decimal
+        from io import BytesIO
+        from pypdf import PdfReader
+
+        self.client.force_login(self.owner)
+        url=reverse('projects:room_scope',args=[self.upload.pk]) + f'?project={self.project.pk}'
+        self.assertEqual(self.client.post(url,self.input()).status_code,302)
+        self.upload.refresh_from_db()
+        baseline=WholePlanEstimate.objects.get(pk=self.upload.ai_summary[CURRENT_KEY])
+        first_save=reverse('accounts:save_whole',args=[baseline.pk])
+        self.assertEqual(self.client.post(first_save,{'project_id':self.project.pk,'next':'save'}).status_code,302)
+        self.assertEqual(self.client.post(url,{**self.input(str(baseline.pk)),'room-0-window_count':'2'}).status_code,302)
+        self.upload.refresh_from_db()
+        revised=WholePlanEstimate.objects.get(pk=self.upload.ai_summary[CURRENT_KEY])
+        result=revised.snapshot['scope_result']
+        geometry=result['rooms'][0]['geometry']
+        self.assertEqual(Decimal(geometry['floor_m2']),Decimal('20'))
+        self.assertEqual(Decimal(geometry['wall_m2']),Decimal('42.51'))
+        paint=next(row for row in result['purchase'] if row['sku']=='wall_paint')
+        laminate=next(row for row in result['purchase'] if row['sku']=='laminate' and row['sale_unit']=='pack')
+        self.assertEqual(Decimal(paint['need']),Decimal('8.502'))
+        self.assertEqual(Decimal(laminate['quantity']),10)
+        save=reverse('accounts:save_whole',args=[revised.pk])
+        self.assertEqual(self.client.post(save,{'project_id':self.project.pk,'next':'save'}).status_code,302)
+        saved=SavedWholeEstimate.objects.get(source=revised)
+        self.assertContains(self.client.get(reverse('accounts:whole_saved',args=[saved.pk])),'42.51')
+        pdf=self.client.get(reverse('accounts:saved_whole_pdf',args=[saved.pk]))
+        self.assertEqual(pdf.status_code,200)
+        extracted=' '.join(page.extract_text() for page in PdfReader(BytesIO(pdf.content)).pages)
+        self.assertIn('42.51',extracted.replace(',','.'))
+        self.assertIn('8.502',extracted.replace(',','.'))
+        old=SavedWholeEstimate.objects.get(source=baseline)
+        self.assertEqual(Decimal(old.snapshot['scope_result']['rooms'][0]['geometry']['wall_m2']),Decimal('44.61'))
+
+        values={**self.input(str(revised.pk)),'room-0-window_count':'2','room-0-openings_m2':'6.09'}
+        self.assertEqual(self.client.post(url,values).status_code,302)
+        self.upload.refresh_from_db()
+        replacement=WholePlanEstimate.objects.get(pk=self.upload.ai_summary[CURRENT_KEY])
+        self.assertEqual(Decimal(replacement.snapshot['scope_result']['rooms'][0]['geometry']['wall_m2']),Decimal('42.51'))
