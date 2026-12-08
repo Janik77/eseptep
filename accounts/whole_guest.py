@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils.translation import get_language
 from django.views.decorators.http import require_POST
 
+from projects.room_scope_views import active_revision, current_key, SCOPE
 from projects.models import ProjectUpload, WholePlanEstimate
 from projects.plan_views import current_analysis
 from projects.plan_analysis import read_raw, PlanError
@@ -31,7 +32,7 @@ def guest_save(request, estimate_id):
         WholePlanEstimate.objects.select_related('upload'), pk=estimate_id,
         upload__user__isnull=True, upload__guest_session_key=request.session.session_key,
     )
-    if source.upload.ai_summary.get('whole_estimate_id') != source.pk:
+    if not active_revision(source.upload, source):
         return HttpResponseBadRequest(tr('Расчёт изменился. Вернитесь к новой версии.', 'Есеп өзгерді. Жаңа нұсқаға оралыңыз.'))
     request.session[PENDING_WHOLE] = {
         'upload': source.upload_id, 'estimate': source.pk,
@@ -64,11 +65,13 @@ def finish_guest_save(request, origin_key):
         if expected.update(guest_session_key=origin_key) != 1:
             return None
         upload = expected.get()
-        source = WholePlanEstimate.objects.filter(pk=upload.ai_summary.get('whole_estimate_id'), upload=upload).first()
+        requested = WholePlanEstimate.objects.filter(pk=pending['estimate'], upload=upload).first()
+        key = current_key(requested.snapshot) if requested else 'whole_estimate_id'
+        source = WholePlanEstimate.objects.filter(pk=upload.ai_summary.get(key), upload=upload).first()
         if not source:
             return None
         summary = dict(upload.ai_summary)
-        analysis = current_analysis(upload)
+        analysis = current_analysis(upload) if upload.file else None
         if analysis:
             # Keep the original recorded attempt, including failures; never re-charge the claimed upload.
             summary['claimed_plan_analysis'] = analysis.pk
@@ -87,6 +90,8 @@ def finish_guest_save(request, origin_key):
         messages.info(request, tr('Сохранена последняя версия расчёта.', 'Есептің соңғы нұсқасы сақталды.'))
     if pending['action'] == 'select':
         from django.urls import reverse
+        if source.snapshot.get('scope') == SCOPE:
+            return redirect(reverse('accounts:save_whole', args=(source.pk,)) + '?next=save')
         return redirect(reverse('projects:whole_plan', args=(source.upload_id,)) + '?save=1#save-estimate')
     if pending['action'] == 'quote':
         from .release_recipients import whole_supplier

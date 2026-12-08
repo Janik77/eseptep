@@ -279,8 +279,25 @@ class SavedWholeEstimate(models.Model):
 
 
 class WholeSupplierOffer(models.Model):
-    """One immutable line-wise offer; no purchase or external notification."""
+    """Current supplier reply; prior revisions are archived before replacement."""
     request = models.OneToOneField(ServiceRequest, on_delete=models.PROTECT, related_name='whole_offer')
     supplier = models.ForeignKey(SupplierProfile, on_delete=models.PROTECT)
     snapshot = models.JSONField(editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    revision = models.PositiveIntegerField(default=1, editable=False)
+    revised_at = models.DateTimeField(null=True, editable=False)
+
+    @property
+    def issued_at(self):
+        return self.revised_at or self.created_at
+
+
+class WholeSupplierOfferRevision(models.Model):
+    """Immutable previously issued reply under one supplier offer."""
+    offer = models.ForeignKey(WholeSupplierOffer, on_delete=models.PROTECT, related_name='history')
+    revision = models.PositiveIntegerField(editable=False)
+    snapshot = models.JSONField(editable=False)
+    issued_at = models.DateTimeField(editable=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['offer', 'revision'], name='unique_whole_offer_revision')]

@@ -95,3 +95,58 @@ class DemoTurnkeyTests(TestCase):
         repair.save(update_fields=['enabled'])
         self.assertNotContains(self.client.get(draft),'Один ремонт')
         self.assertEqual(self.client.post(draft,payload).status_code,404)
+
+    def test_bound_turnkey_preserves_project_budget_and_scope_to_master(self):
+        from accounts.models import ClientProject
+        from repairs.models import PilotCity, Repair
+        self.client.force_login(self.owner)
+        city = PilotCity.objects.create(name='Шымкент', enabled=True)
+        project = ClientProject.objects.create(user=self.owner, title='Учебная квартира 60', city='Шымкент', area_m2=60, rooms=3)
+        Repair.objects.create(project=project, city=city, enabled=True)
+        project_url = reverse('accounts:client_project', args=[project.pk])
+        price_url = reverse('marketplace:home') + f'?project={project.pk}'
+        self.assertContains(self.client.get(project_url), price_url)
+        seen = self.client.post(price_url, {'city': 'Астана', 'area': '99'})
+        self.assertContains(seen, project.title)
+        standard = seen.context['results'][1]
+        self.assertEqual(standard['area'], '60.00')
+        self.assertEqual(standard['total'], 10200000)
+        preview = self.client.get(standard['quote_url'])
+        token = preview.context['token']
+        self.assertContains(preview, 'Что входит в пакет')
+        self.assertContains(preview, 'Мебель и бытовая техника')
+        self.assertNotContains(preview, 'name="repair_project"')
+        snap = preview.context['snapshot']
+        self.assertEqual(snap['scope']['included'], standard['items'])
+        outsider = User.objects.create_user('different-buyer')
+        UserProfile.objects.create(user=outsider, role='client')
+        another = Client(); another.force_login(outsider)
+        self.assertEqual(another.get(price_url).status_code, 404)
+        self.assertEqual(another.get(standard['quote_url']).status_code, 404)
+        self.assertEqual(self.client.post(standard['quote_url'], {
+            'quote': token, 'confirm': 'yes', 'repair_project': str(project.pk + 1),
+        }).status_code, 404)
+        with self.settings(ESEPTEP_DEMO_MODE=False):
+            no_master = self.client.post(price_url)
+            self.assertContains(no_master, 'нет подключённого мастера')
+            self.assertNotContains(no_master, 'data-turnkey-quote')
+        receipt = self.client.post(standard['quote_url'], {'quote': token, 'confirm': 'yes'})
+        self.assertEqual(receipt.status_code, 302)
+        self.assertEqual(self.client.post(standard['quote_url'], {'quote': token, 'confirm': 'yes'}).url, receipt.url)
+        req = ServiceRequest.objects.get()
+        self.assertEqual(req.project_id, project.pk)
+        self.assertEqual(req.request_snapshot, snap)
+        worker = Client(); worker.force_login(self.master)
+        reply = reverse('accounts:turnkey_reply', args=[req.pk])
+        self.assertContains(worker.get(reply), 'Мебель и бытовая техника')
+        worker.cookies['django_language'] = 'kk'
+        self.assertContains(worker.get(reply), 'Пакетке не кіреді')
+        self.assertContains(worker.get(reply), snap['scope']['included_kk'][0])
+        self.assertEqual(worker.post(reply, {
+            'token': worker.get(reply).context['token'], 'price_from': '10200000', 'message': 'Учебный ответ',
+        }).status_code, 302)
+        self.assertContains(self.client.get(receipt.url), 'Учебный ответ')
+        project.area_m2 = 61
+        project.save(update_fields=['area_m2'])
+        self.assertContains(self.client.get(standard['quote_url']), 'Данные проекта изменились', status_code=400)
+        self.assertContains(self.client.get(receipt.url), '10 200 000')

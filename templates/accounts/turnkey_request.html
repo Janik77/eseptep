@@ -2,7 +2,7 @@
 {% block content %}<section class="dashboard"><div class="dashboard-card">
 {% if recipient %}<a href="{% url 'accounts:dashboard_master' %}">{% if LANGUAGE_CODE == 'kk' %}Шебер кабинеті{% else %}Кабинет мастера{% endif %}</a>{% else %}<a data-back-to-project href="{% url 'accounts:client_project' service_request.project_id %}">{% if LANGUAGE_CODE == 'kk' %}← Жобаға оралу{% else %}← Вернуться в проект{% endif %}</a>{% endif %}
 <h1>{% if LANGUAGE_CODE == 'kk' %}Толық жөндеу{% else %}Ремонт под ключ{% endif %} · #{{ service_request.pk }}</h1>
-<p>{{ snapshot.recipient }}</p>{% include "accounts/turnkey_summary.html" %}
+<p>{{ service_request.project.title }} · {{ snapshot.recipient }}</p>{% include "accounts/turnkey_summary.html" %}
 </div><div class="dashboard-card">
 {% if reply %}
 <h2>{% if LANGUAGE_CODE == 'kk' %}Шебердің жауабы{% else %}Ответ мастера{% endif %}</h2>

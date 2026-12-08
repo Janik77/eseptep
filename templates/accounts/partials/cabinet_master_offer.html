@@ -1,0 +1,24 @@
+{% load eseptep_i18n repair_access %}
+<article class="cabinet__card cabinet__project" data-master-offer="{{ status }}">
+  <div>
+    <p class="cabinet__meta">#{{ offer.request.pk }} · {{ offer.request.project.city }} · <time datetime="{{ offer.created_at|date:'c' }}">{{ offer.created_at|date:'d.m.Y' }}</time></p>
+    <h3>{{ offer.request.request_snapshot.project_title|default:offer.request.project.title }}</h3>
+    {% if status == 'waiting' %}
+      <span class="cabinet__status cabinet__status--waiting">{% if LANGUAGE_CODE == 'kk' %}Ұсыныс жіберілді{% else %}Предложение отправлено{% endif %}</span>
+      <p>{% if LANGUAGE_CODE == 'kk' %}Енді клиенттің шешімін күтеміз.{% else %}Сейчас ход за клиентом.{% endif %}</p>
+    {% elif status == 'accepted' %}
+      <span class="cabinet__status cabinet__status--contract-open">{% if LANGUAGE_CODE == 'kk' %}Клиент ұсынысты қабылдады{% else %}Клиент принял предложение{% endif %}</span>
+    {% else %}
+      <span class="cabinet__status">{% if offer.status == 'pending' %}{% if LANGUAGE_CODE == 'kk' %}Өтінім жабық{% else %}Заявка закрыта{% endif %}{% else %}{{ offer.get_status_display|system_text }}{% endif %}</span>
+    {% endif %}
+    <p class="cabinet__meta">{% if LANGUAGE_CODE == 'kk' %}Ұсынылған баға{% else %}Предложенная цена{% endif %}: <strong>{{ offer.price_from|money }} ₸</strong></p>
+  </div>
+  <div class="cabinet__actions">
+    {% may_open_repair request.user offer.request.project_id as offer_repair_access %}
+    {% if status == 'accepted' and offer_repair_access %}
+      <a class="btn btn--primary" data-repair-entry href="{% url 'repairs:detail' offer.request.project_id %}">{% if LANGUAGE_CODE == 'kk' %}Жөндеуді ашу{% else %}Открыть ремонт{% endif %}</a>
+    {% elif offer.can_open_request %}
+      <a class="cabinet__link" href="{% url 'accounts:turnkey_reply' offer.request_id %}">{% if LANGUAGE_CODE == 'kk' %}Ұсынысты ашу{% else %}Открыть предложение{% endif %}</a>
+    {% endif %}
+  </div>
+</article>

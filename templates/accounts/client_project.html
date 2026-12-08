@@ -19,7 +19,7 @@
         {% if current.hub_party %}{{ current.hub_party }} · {% endif %}
         #{{ current.pk }} · <time datetime="{{ current.created_at|date:'c' }}">{{ current.created_at|date:"d.m.Y H:i" }}</time>
       </p>
-      {% if stage.code == 'waiting' %}<p>{% if LANGUAGE_CODE == 'kk' %}Енді алушының жауабын күтеміз.{% else %}Следующий шаг за получателем. Ответ появится здесь.{% endif %}</p>{% endif %}
+      {% if stage.code == 'waiting' and not stage.detail %}<p>{% if LANGUAGE_CODE == 'kk' %}Енді алушының жауабын күтеміз.{% else %}Следующий шаг за получателем. Ответ появится здесь.{% endif %}</p>{% endif %}
     {% endif %}
     {% if stage.code == 'demo-ready' %}
       <form method="post" action="{{ stage.url }}">{% csrf_token %}<button class="btn btn--primary" type="submit" data-project-next>{{ stage.label }}</button></form>
@@ -55,7 +55,7 @@
   </div>
   {% endif %}
   {% if requests %}
-  <details class="dashboard-card">
+  <details class="dashboard-card" id="project-requests" {% if history_open %}open{% endif %}>
     <summary>{% if LANGUAGE_CODE == 'kk' %}Өтінімдер тарихы{% else %}История заявок{% endif %}</summary>
     <ul>
       {% for req in requests %}
@@ -64,10 +64,18 @@
         <time datetime="{{ req.created_at|date:'c' }}">{{ req.created_at|date:"d.m.Y" }}</time></li>
       {% endfor %}
     </ul>
+    {% if request_page.has_other_pages %}
+    <nav class="project-hub__paging" aria-label="{% if LANGUAGE_CODE == 'kk' %}Өтінімдер беттері{% else %}Страницы заявок{% endif %}">
+      {% if request_page.has_previous %}<a href="?requests={{ request_page.previous_page_number }}#project-requests">{% if LANGUAGE_CODE == 'kk' %}Алдыңғы{% else %}Назад{% endif %}</a>{% endif %}
+      <span>{{ request_page.number }} / {{ request_page.paginator.num_pages }}</span>
+      {% if request_page.has_next %}<a href="?requests={{ request_page.next_page_number }}#project-requests">{% if LANGUAGE_CODE == 'kk' %}Келесі{% else %}Дальше{% endif %}</a>{% endif %}
+    </nav>
+    {% endif %}
   </details>
   {% endif %}
   {% may_open_repair request.user project.pk as repair_access %}
   {% if repair_access %}
+  <a class="btn btn--secondary" data-project-turnkey href="{% url 'marketplace:home' %}?project={{ project.pk }}">{% if LANGUAGE_CODE == 'kk' %}Толық жөндеу бюджетін есептеу{% else %}Рассчитать бюджет ремонта под ключ{% endif %}</a>
   <a class="btn btn--secondary" data-repair-entry href="{% url 'repairs:detail' project.pk %}">{% if LANGUAGE_CODE == 'kk' %}Менің жөндеуім{% else %}Мой ремонт{% endif %}</a>
   {% endif %}
 </section>

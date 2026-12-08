@@ -43,7 +43,7 @@ def open_sample(request, key, *, only_catalog=False):
     raw = source.read_bytes()
     if not request.user.is_authenticated and not request.session.session_key:
         request.session.create()
-    marker='MEETING_SAMPLE:'+key
+    marker='MEETING_SAMPLE:'+key+(f':project:{project.pk}' if project else '')
     upload=accessible_uploads(request).filter(comment=marker).first()
     if upload is None:
         upload=ProjectUpload(user=request.user if request.user.is_authenticated else None,

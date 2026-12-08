@@ -9,12 +9,12 @@ from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, Q, Prefetch, Value
 from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden
 from django.db import transaction
 from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 
 from .forms import (
     ClientProjectCreateForm,
@@ -136,25 +136,55 @@ def client_dashboard(request):
         return redirect('accounts:dashboard_client')
 
     profile = request.user.profile
-    from .whole_journey import project_stage
-    projects = list(request.user.client_projects.all()[:10])
-    for project in projects:
-        floor_requests = (ServiceRequest.objects.filter(project=project, client=request.user,
-                          whole_estimate__project=project, request_type='supplier')
-                          .select_related('whole_estimate__source__upload', 'whole_offer').order_by('-pk'))
-        active_req = floor_requests.filter(agreement__kind='materials').first() or floor_requests.first()
-        receipt = active_req.whole_estimate if active_req else project.whole_estimates.select_related('source__upload').order_by('-pk').first()
-        if receipt:
-            project.floor_receipt = receipt
-            project.floor_stage = project_stage(request.user, receipt, active_req)
-    calculations = Calculation.objects.filter(project__user=request.user).select_related('project')[:10]
-    requests = (
-        ServiceRequest.objects.filter(client=request.user)
-        .select_related('project', 'target_supplier')
-        .annotate(master_responses_count=Count('master_responses', distinct=True), supplier_responses_count=Count('supplier_responses', distinct=True))[:10]
+    from django.core.paginator import Paginator
+    from calculators.definitions import CALCULATORS_BY_SLUG
+    from .project_hub import project_workspace
+    from .whole_journey import tr
+
+    project_page = Paginator(request.user.client_projects.all(), 8).get_page(request.GET.get('page'))
+    projects = [project_workspace(request.user, project, summary=True) for project in project_page]
+    calculations = Calculation.objects.filter(project__user=request.user).select_related('project')
+    whole_estimates = SavedWholeEstimate.objects.filter(
+        project__user=request.user, source__upload__user=request.user,
+    ).select_related('project')
+    def archive_keys(queryset, kind):
+        return queryset.order_by().annotate(archive_kind=Value(kind)).values_list('created_at', 'pk', 'archive_kind')
+    keys = archive_keys(calculations, 'calculation').union(archive_keys(whole_estimates, 'whole')).order_by(
+        '-created_at', '-pk', 'archive_kind',
     )
-    master_responses = MasterResponse.objects.filter(request__client=request.user,request__target_master__isnull=True).select_related('master', 'request').order_by('-created_at')[:20]
-    supplier_responses = SupplierResponse.objects.filter(request__client=request.user).select_related('supplier', 'request').order_by('-created_at')[:20]
+    estimate_page = Paginator(keys, 8).get_page(request.GET.get('estimates'))
+    rows = list(estimate_page.object_list)
+    calc_by_pk = calculations.in_bulk([pk for _, pk, kind in rows if kind == 'calculation'])
+    whole_by_pk = whole_estimates.in_bulk([pk for _, pk, kind in rows if kind == 'whole'])
+    estimates = []
+    for _, pk, kind in rows:
+        if kind == 'whole':
+            saved = whole_by_pk.get(pk)
+            if saved is not None:
+                estimates.append(dict(project=saved.project, title=tr('Материалы по плану', 'Жоспар бойынша материалдар'),
+                    url=reverse('accounts:whole_saved', args=[pk]), total=saved.snapshot.get('priced_subtotal'),
+                    indicative=True, date=saved.created_at))
+        else:
+            calc = calc_by_pk.get(pk)
+            if calc is not None:
+                title = CALCULATORS_BY_SLUG.get(calc.calculator_slug, {}).get('title', tr('Смета', 'Смета'))
+                estimates.append(dict(project=calc.project, title=title,
+                    url=reverse('accounts:calculation_detail', args=[pk]), total=calc.grand_total, date=calc.created_at))
+
+    owned_requests = ServiceRequest.objects.filter(client=request.user, project__user=request.user)
+    focused_id = parse_positive_id(request.GET.get('request'))
+    focused_request = owned_requests.filter(pk=focused_id).first() if focused_id else None
+    if focused_request:
+        owned_requests = owned_requests.filter(pk=focused_request.pk)
+    requests = (owned_requests.select_related('project', 'target_supplier')
+        .annotate(master_responses_count=Count('master_responses', distinct=True),
+                  supplier_responses_count=Count('supplier_responses', distinct=True))[:10])
+    master_responses = MasterResponse.objects.filter(
+        request__in=owned_requests, request__target_master__isnull=True,
+    ).select_related('master', 'request').order_by('-created_at')[:20]
+    supplier_responses = SupplierResponse.objects.filter(
+        request__in=owned_requests, request__whole_estimate__isnull=True,
+    ).select_related('supplier', 'request').order_by('-created_at')[:20]
     for supplier_response in supplier_responses:
         msg = supplier_response.message or ''
         supplier_response.delivery_time_label = '—'
@@ -163,13 +193,18 @@ def client_dashboard(request):
     context = {
         'profile': profile,
         'projects': projects,
-        'calculations': calculations,
+        'project_page': project_page,
+        'estimates': estimates,
+        'estimate_page': estimate_page,
+        'estimates_open': bool(request.GET.get('estimates')),
         'service_requests': requests,
+        'focused_request': focused_request,
         'master_responses': master_responses,
         'supplier_responses': supplier_responses,
-        'whole_estimates': SavedWholeEstimate.objects.filter(project__user=request.user).select_related('project').order_by('-pk'),
     }
-    return render(request, 'accounts/dashboard_client.html', context)
+    response = render(request, 'accounts/dashboard_client.html', context)
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @role_required(UserProfile.Role.CLIENT)
@@ -222,37 +257,53 @@ def master_dashboard(request):
     else:
         form = MasterResponseForm()
 
-    new_requests = ServiceRequest.objects.filter(
-        Q(request_type=ServiceRequest.RequestType.MASTER) | Q(request_type=ServiceRequest.RequestType.FULL_REPAIR)
-    ).filter(status__in=OPEN_REQUEST_STATUSES,target_master__isnull=True).select_related('project', 'calculation')[:12]
+    from .turnkey_views import LIVE_SCHEMA, SCHEMA, quote_master
+    live = live_market_enabled()
+    new_requests = ServiceRequest.objects.none()
+    if legacy_broadcast_enabled():
+        new_requests = (ServiceRequest.objects.filter(
+            project__user=F('client'), request_type__in=(ServiceRequest.RequestType.MASTER, ServiceRequest.RequestType.FULL_REPAIR),
+            status__in=OPEN_REQUEST_STATUSES, target_master__isnull=True,
+        ).exclude(client=request.user).exclude(master_responses__master=master_profile)
+            .select_related('project', 'calculation')[:12])
 
-    if not legacy_broadcast_enabled():
-        new_requests = new_requests.none()
-    from .turnkey_views import LIVE_SCHEMA, SCHEMA
-    targeted_requests = ServiceRequest.objects.filter(target_master=master_profile, project__user=F('client'),
-        request_snapshot__schema=LIVE_SCHEMA if live_market_enabled() else SCHEMA).exclude(client=request.user)
-    if live_market_enabled() and live_master(master_profile.city) != master_profile:
-        targeted_requests = targeted_requests.none()
-    my_responses = MasterResponse.objects.filter(master=master_profile).select_related('request', 'request__project').order_by('-created_at')
-    if live_market_enabled():
-        targeted_requests = [row for row in targeted_requests.order_by('-pk')[:30]
-                             if city_key(row.request_snapshot.get('city') or '') == city_key(master_profile.city)][:12]
-        my_responses = my_responses.filter(request__in=targeted_requests)
+    assigned = ServiceRequest.objects.filter(
+        target_master=master_profile, project__user=F('client'), request_type=ServiceRequest.RequestType.FULL_REPAIR,
+        request_snapshot__schema=LIVE_SCHEMA if live else SCHEMA,
+    ).exclude(client=request.user).select_related('project').prefetch_related(Prefetch(
+        'master_responses', queryset=MasterResponse.objects.filter(master=master_profile), to_attr='own_offer',
+    )).order_by('-pk')
+    provider = quote_master(master_profile.city)
+    assigned = list(assigned[:50]) if provider and provider.pk == master_profile.pk else []
+    if live:
+        assigned = [row for row in assigned if city_key(row.request_snapshot.get('city') or '') == city_key(master_profile.city)]
+
+    inbox = [row for row in assigned if row.status in OPEN_REQUEST_STATUSES and not row.own_offer]
+    by_request = {row.pk: row for row in assigned}
+    if live:
+        sent = [row.own_offer[0] for row in assigned if row.own_offer]
     else:
-        targeted_requests = targeted_requests.order_by('-pk')[:12]
+        sent = list(MasterResponse.objects.filter(
+            master=master_profile, request__project__user=F('request__client'),
+        ).filter(Q(request__target_master__isnull=True) | Q(request_id__in=by_request))
+            .select_related('request', 'request__project').order_by('-created_at'))
+    awaiting, accepted, history = [], [], []
+    for offer in sent:
+        offer.can_open_request = offer.request_id in by_request
+        if offer.status == MasterResponse.Status.ACCEPTED and offer.request.status == ServiceRequest.Status.ACCEPTED:
+            accepted.append(offer)
+        elif offer.status == MasterResponse.Status.PENDING and offer.request.status in OPEN_REQUEST_STATUSES:
+            awaiting.append(offer)
+        else:
+            history.append(offer)
 
-    return render(
-        request,
-        'accounts/dashboard_master.html',
-        {
-            'master_profile': master_profile,
-            'turnkey_requests': targeted_requests,
-
-            'new_requests': new_requests,
-            'response_form': form,
-            'my_responses': my_responses[:12],
-        },
-    )
+    response = render(request, 'accounts/dashboard_master.html', {
+        'master_profile': master_profile,
+        'turnkey_requests': inbox[:12], 'new_requests': new_requests, 'response_form': form,
+        'awaiting': awaiting[:12], 'accepted': accepted[:12], 'history': history[:12],
+    })
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @role_required(UserProfile.Role.MASTER)

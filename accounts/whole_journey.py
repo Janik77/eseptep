@@ -35,6 +35,11 @@ DEMO_PRICES = {
     'Подложка, если требуется': ('0', '720'),
     'Паркет / инженерная доска': ('32900', '14900'),
     'Клей для паркета': ('0', '2600'),
+    'Краска для стен': ('12800', '1800'),
+    'Полотно натяжного потолка': ('0', '2650'),
+    'Напольная плитка': ('15400', '7100'),
+    'Настенная плитка': ('14200', '6500'),
+    'SPC': ('14900', '6600'),
 }
 
 
@@ -107,7 +112,7 @@ def accept_context(user, req):
                   if row['kind'] == 'materials' and row['request'] == req.pk), None)
     if not offer:
         return None
-    return {'kind': 'materials', 'offer_id': offer['id'],
+    return {'kind': 'materials', 'offer_id': offer['id'], 'partial': bool(offer.get('excluded_count')),
             'offer_token': offer_token(repair, user, offer), 'token': uuid.uuid4()}
 
 
@@ -126,6 +131,8 @@ def acceptance(user, req, post):
     data.update({'action': 'accept_offer', 'kind': 'materials', 'offer_id': str(offer['id']),
                  'offer_token': post.get('offer_token', ''), 'token': post.get('token', ''),
                  'confirm': post.get('confirm', '')})
+    if 'confirm_partial' in post:
+        data['confirm_partial'] = post['confirm_partial']
     perform(user, req.project_id, data)
     return material_contract_state(user, req)['url']
 

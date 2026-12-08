@@ -1,5 +1,8 @@
 from core.localization import render
 from django.urls import reverse
+from django.http import Http404
+from django.contrib.auth.views import redirect_to_login
+from django.utils.translation import gettext, override
 from urllib.parse import urlencode
 from decimal import Decimal
 from core.renovation_rates import rate_configuration, renovation_estimate, LEGACY_RATES
@@ -68,6 +71,13 @@ TURNKEY_PACKAGES = [
 
 
 def marketplace_home(request):
+    from accounts.turnkey_views import turnkey_project
+    project_id = request.GET.get('project')
+    if project_id is not None and not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    project = turnkey_project(request.user, project_id) if project_id is not None else None
+    if project and project.city not in CITIES:
+        raise Http404
     form_data = {
         'city': 'Шымкент',
         'area': '',
@@ -80,23 +90,35 @@ def marketplace_home(request):
     source = request.POST if request.method == 'POST' else request.GET
     if request.method == 'POST' or preview:
         form_data = {name: source.get(name, '') for name in form_data}
+    if project:
+        form_data = {'city': project.city, 'area': str(project.area_m2)}
     if request.method == 'POST' or (preview and source.get('_preview') == '1'):
         try:
             cleaned = validate_fields(PACKAGE_FIELDS, form_data)
         except InputValidationError as exc:
             form_errors = exc.errors
         else:
-            from accounts.release_recipients import live_market_enabled
             from accounts.turnkey_views import quote_master, signed_quote
             provider = quote_master(cleaned['city'])
             area = format(Decimal(cleaned['area']).quantize(Decimal('.01')), 'f')
             for package in TURNKEY_PACKAGES:
                 estimate = renovation_estimate(area, package['key'], rate_config)
-                quote_url = reverse('accounts:turnkey_preview') + '?' + urlencode({'quote':signed_quote(estimate, cleaned['city'], provider)}) if provider else ''
+                with override('kk'):
+                    included_kk = [gettext(item) for item in package['items']]
+                scope = {
+                    'included': list(package['items']),
+                    'included_kk': included_kk,
+                    'exclusion_ru': 'Мебель и бытовая техника не учтены. Остальные позиции вне пакета согласуют отдельно.',
+                    'exclusion_kk': 'Жиһаз бен тұрмыстық техника есепке кірмейді. Пакеттен тыс басқа позициялар бөлек келісіледі.',
+                }
+                quote_url = reverse('accounts:turnkey_preview') + '?' + urlencode({'quote': signed_quote(
+                    estimate, cleaned['city'], provider, scope=scope, project=project,
+                )}) if provider else ''
                 results.append({
                     **package,
                     'total': estimate['total'], 'quote_url': quote_url,
-                    'master_unavailable': live_market_enabled() and provider is None,
+                    'master_unavailable': provider is None,
+                    'scope': scope,
                     'price_per_m2': rate_config['rates'][package['key']],
                     'area': area,
                 })
@@ -111,5 +133,6 @@ def marketplace_home(request):
             'results': results,
             'form_errors': form_errors,
             'cities': CITIES,
+            'turnkey_project': project,
         },
     )

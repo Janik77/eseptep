@@ -1,0 +1,78 @@
+.cabinet {
+  --cabinet-ink: #152940;
+  --cabinet-muted: #475b70;
+  --cabinet-blue: #174f9b;
+  --cabinet-line: #d8e3ef;
+  --cabinet-wash: #f0f6ff;
+  display: grid; gap: 16px; max-width: 960px; margin-inline: auto; color: var(--cabinet-ink);
+}
+.cabinet *, .cabinet *::after, .cabinet *::before { box-sizing: border-box; min-width: 0; }
+.cabinet h1, .cabinet h2, .cabinet h3, .cabinet p { margin: 0; overflow-wrap: anywhere; }
+.cabinet h1 { font-size: clamp(1.85rem, 4vw, 2.55rem); line-height: 1.12; }
+.cabinet h2 { font-size: 1.2rem; line-height: 1.25; }
+.cabinet h3 { font-size: 1.04rem; line-height: 1.3; }
+.cabinet p { color: var(--cabinet-muted); line-height: 1.5; margin-top: 7px; }
+.cabinet__hero {
+  display: flex; align-items: flex-end; flex-wrap: wrap; justify-content: space-between;
+  gap: 16px; padding: clamp(18px, 4vw, 30px);
+  border: 1px solid var(--cabinet-line); border-radius: 18px;
+  background: linear-gradient(125deg, #f0f6ff, #fff 80%);
+}
+.cabinet p.cabinet__eyebrow {
+  margin: 0 0 7px; color: var(--cabinet-blue); font-weight: 750; font-size: .77rem;
+  letter-spacing: .045em;
+}
+.cabinet__card, .cabinet__archive, .cabinet__tools {
+  background: #fff; border: 1px solid var(--cabinet-line); border-radius: 13px;
+  padding: clamp(14px, 2.5vw, 22px); overflow-wrap: anywhere;
+}
+.cabinet__project {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+  column-gap: 18px; row-gap: 10px; align-items: start;
+}
+.cabinet__project h2 a, .cabinet__link { color: var(--cabinet-blue); text-underline-offset: 3px; }
+.cabinet__project h2 a { text-decoration-thickness: 1px; }
+.cabinet__project .cabinet__actions { grid-column: 1 / -1; }
+.cabinet .cabinet__meta { font-size: .84rem; margin: 0 0 5px; }
+.cabinet .cabinet__meta strong { color: var(--cabinet-ink); }
+.cabinet__status, .cabinet__training {
+  display: inline-block; max-width: 100%; padding: 4px 9px; border-radius: 6px; font-size: .82rem;
+  line-height: 1.3; color: #3c5066; background: #eef2f6; font-weight: 700;
+}
+.cabinet__status--answered, .cabinet__status--ready, .cabinet__status--contract-create {
+  color: #174f9b; background: #e2efff;
+}
+.cabinet__status--contract-open { color: #166344; background: #e7f5ed; }
+.cabinet__training { color: #725416; background: #fff3d5; }
+.cabinet__actions, .cabinet__tabs, .cabinet__paging, .cabinet__tools nav {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+}
+.cabinet__actions:empty { display: none; }
+.cabinet .btn {
+  min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  padding: 7px 13px; font-size: .9rem; line-height: 1.3; border-radius: 8px; text-align: center;
+}
+.cabinet__link, .cabinet__tabs a, .cabinet__paging a, .cabinet__tools a {
+  min-height: 44px; display: inline-flex; align-items: center; color: var(--cabinet-blue);
+  font-weight: 650; padding-block: 3px; text-underline-offset: 3px;
+}
+.cabinet__empty .btn, .cabinet__empty .cabinet__link { margin: 10px 8px 0 0; }
+.cabinet__archive summary { cursor: pointer; color: var(--cabinet-ink); font-weight: 700; line-height: 1.4; }
+.cabinet__archive[open] summary { margin-bottom: 12px; }
+.cabinet__archive > :not(summary) + :not(summary) { margin-top: 10px; }
+.cabinet__archive .dashboard-list, .cabinet__archive-list { display: grid; gap: 8px; }
+.cabinet__tabs { border-bottom: 1px solid var(--cabinet-line); }
+.cabinet__queue { display: grid; gap: 9px; scroll-margin-top: 96px; }
+.cabinet__queue .cabinet__project { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.cabinet__queue .cabinet__actions { grid-column: auto; }
+.cabinet__profile { display: flex; align-items: flex-start; gap: 10px; }
+.cabinet__profile img { border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
+.cabinet a:focus-visible, .cabinet summary:focus-visible, .cabinet button:focus-visible {
+  outline: 3px solid #1a62b1; outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .cabinet { gap: 13px; }
+  .cabinet__project, .cabinet__queue .cabinet__project { grid-template-columns: minmax(0, 1fr); }
+  .cabinet__tabs { gap: 1px 10px; }
+  .cabinet__tabs a { font-size: .86rem; }
+}
