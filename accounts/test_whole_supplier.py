@@ -154,7 +154,7 @@ class WholeSupplierTests(TestCase):
         self.assertEqual(saved.snapshot,self.snapshot)
         self.assertEqual(req.request_snapshot,before)
         self.assertEqual(self.client.get(reverse('accounts:saved_whole_pdf',args=[saved.pk])).status_code,200)
-        self.assertContains(self.client.get(reverse('accounts:dashboard_client')), 'Смета и ответ магазина')
+        self.assertContains(self.client.get(reverse('accounts:dashboard_client')), 'Открыть сохранённую смету')
         self.assertEqual(self.client.post(reverse('accounts:save_whole',args=[self.source.pk]),{'project_id':self.other_project.pk}).status_code,404)
         self.client.force_login(self.other)
         for name,arg in [('whole_saved',saved.pk),('whole_preview',saved.pk),('saved_whole_pdf',saved.pk),('whole_request',req.pk),('whole_offer_pdf',req.pk)]:

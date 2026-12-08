@@ -8,3 +8,5 @@
 .project-hub [data-project-next] { max-width: 100%; white-space: normal; }
 .project-hub summary { cursor: pointer; font-weight: 700; }
 .project-hub details li { margin: .45rem 0; }
+.project-hub__paging { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.project-hub__paging a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .5rem; }

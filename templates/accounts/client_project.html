@@ -55,7 +55,7 @@
   </div>
   {% endif %}
   {% if requests %}
-  <details class="dashboard-card">
+  <details class="dashboard-card" id="project-requests" {% if history_open %}open{% endif %}>
     <summary>{% if LANGUAGE_CODE == 'kk' %}Өтінімдер тарихы{% else %}История заявок{% endif %}</summary>
     <ul>
       {% for req in requests %}
@@ -64,6 +64,13 @@
         <time datetime="{{ req.created_at|date:'c' }}">{{ req.created_at|date:"d.m.Y" }}</time></li>
       {% endfor %}
     </ul>
+    {% if request_page.has_other_pages %}
+    <nav class="project-hub__paging" aria-label="{% if LANGUAGE_CODE == 'kk' %}Өтінімдер беттері{% else %}Страницы заявок{% endif %}">
+      {% if request_page.has_previous %}<a href="?requests={{ request_page.previous_page_number }}#project-requests">{% if LANGUAGE_CODE == 'kk' %}Алдыңғы{% else %}Назад{% endif %}</a>{% endif %}
+      <span>{{ request_page.number }} / {{ request_page.paginator.num_pages }}</span>
+      {% if request_page.has_next %}<a href="?requests={{ request_page.next_page_number }}#project-requests">{% if LANGUAGE_CODE == 'kk' %}Келесі{% else %}Дальше{% endif %}</a>{% endif %}
+    </nav>
+    {% endif %}
   </details>
   {% endif %}
   {% may_open_repair request.user project.pk as repair_access %}

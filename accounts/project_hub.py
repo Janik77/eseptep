@@ -1,6 +1,7 @@
 """An owner-only workspace for one client project."""
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Q
+from django.core.paginator import Paginator
+from django.db.models import Case, Exists, OuterRef, Q, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -82,7 +83,7 @@ def _request_stage(service_request, contract):
                 label=tr('Проверить заявку', 'Өтінімді тексеру'), url=url)
 
 
-def project_workspace(user, project, *, summary=False):
+def project_workspace(user, project, *, summary=False, history_page=None):
     """One source of truth for the project page and its dashboard card."""
     whole = project.whole_estimates.select_related('source__upload').filter(
         source__upload__user=user).order_by('-created_at', '-pk').first()
@@ -109,16 +110,30 @@ def project_workspace(user, project, *, summary=False):
         plan = dict(url=reverse('projects:whole_plan', args=(whole.source.upload_id,)) + f'?project={project.pk}',
                     image=reverse('projects:plan_image', args=(whole.source.upload_id, page)))
 
-    requests = list(project.service_requests.filter(client=user).select_related(
+    request_rows = project.service_requests.filter(client=user).select_related(
         'target_supplier', 'target_master', 'whole_offer', 'whole_estimate').filter(
         Q(whole_estimate__isnull=True) | Q(whole_estimate__project=project, whole_estimate__source__upload__user=user),
     ).annotate(
         hub_master_reply=Exists(MasterResponse.objects.filter(request_id=OuterRef('pk'), status='pending')),
         hub_supplier_reply=Exists(SupplierResponse.objects.filter(request_id=OuterRef('pk'), status='pending')),
-    ).order_by('-created_at', '-pk')[:20])
+    ).order_by('-created_at', '-pk')
     contracts = {agreement.request_id: _contract_link(project, agreement)
                  for agreement in _agreements(project, user)}
-    for service_request in requests:
+
+    # Select the action before paginating history. Keep the most recent within each priority.
+    open_statuses = (ServiceRequest.Status.NEW, ServiceRequest.Status.VIEWED)
+    answered = Q(status=ServiceRequest.Status.RESPONDED) | (
+        Q(status__in=open_statuses) & (Q(hub_master_reply=True) | Q(hub_supplier_reply=True)))
+    assigned = Q(status__in=open_statuses) & (
+        Q(target_master__isnull=False) | Q(target_supplier__isnull=False) | Q(whole_estimate__isnull=False))
+    current = request_rows.order_by(
+        Case(When(answered, then=Value(0)), When(pk__in=contracts, then=Value(1)),
+             When(assigned, then=Value(2)), default=Value(3)),
+        '-created_at', '-pk',
+    ).first()
+    page = Paginator(request_rows, 20).get_page(history_page) if not summary else None
+    requests = list(page.object_list) if page is not None else []
+    for service_request in ([current] if current else []) + requests:
         service_request.hub_has_reply = service_request.hub_master_reply or service_request.hub_supplier_reply
         snapshot = service_request.request_snapshot
         service_request.hub_url = _request_url(service_request)
@@ -129,17 +144,6 @@ def project_workspace(user, project, *, summary=False):
                                          if service_request.target_master_id else None))
         service_request.hub_training = bool(snapshot.get('demo') or snapshot.get('prepared_demo') or snapshot.get('schema') == 'turnkey-demo-v1')
 
-    # A rejected/closed newer request must not hide an actionable offer or a contract.
-    # Historical requests remain reachable in the project.
-    current = next((row for row in requests if row.status == ServiceRequest.Status.RESPONDED
-                    or (row.hub_has_reply and row.status in (ServiceRequest.Status.NEW, ServiceRequest.Status.VIEWED))), None)
-    if current is None:
-        current = next((row for row in requests if row.pk in contracts), None)
-    if current is None:
-        current = next((row for row in requests if row.status in (ServiceRequest.Status.NEW, ServiceRequest.Status.VIEWED)
-                        and (row.target_master_id or row.target_supplier_id or row.whole_estimate_id)), None)
-    if current is None and requests:
-        current = requests[0]
     if current and current.whole_estimate_id and current.whole_estimate.project_id == project.pk:
         stage = project_stage(user, current.whole_estimate, current)
         if stage['code'] == 'contract' and current.pk in contracts:
@@ -162,7 +166,7 @@ def project_workspace(user, project, *, summary=False):
 
     if current and current.hub_training:
         stage['training'] = True
-    return dict(project=project, estimate=estimate, plan=plan, current=current, requests=requests,
+    return dict(project=project, estimate=estimate, plan=plan, current=current, requests=requests, request_page=page,
                 whole=whole, documents=[row for row in contracts.values() if row['open']], stage=stage)
 
 
@@ -170,6 +174,9 @@ def project_workspace(user, project, *, summary=False):
 @role_required(UserProfile.Role.CLIENT)
 def client_project(request, pk):
     project = get_object_or_404(ClientProject.objects.filter(user=request.user), pk=pk)
-    response = render(request, 'accounts/client_project.html', project_workspace(request.user, project))
+    history_page = request.GET.get('requests')
+    workspace = project_workspace(request.user, project, history_page=history_page)
+    workspace['history_open'] = history_page is not None
+    response = render(request, 'accounts/client_project.html', workspace)
     response['Cache-Control'] = 'private, no-store'
     return response

@@ -106,6 +106,47 @@ class CabinTests(TestCase):
         self.assertContains(second, reverse('accounts:whole_saved', args=[oldest.pk]))
         self.assertEqual(len(second.context['estimates']), 1)
 
+    def test_saved_plan_archive_does_not_promise_a_supplier_reply(self):
+        self.project.city = 'Павлодар'
+        self.project.save(update_fields=['city'])
+        upload = ProjectUpload.objects.create(user=self.owner, file='cabinet-no-store.pdf')
+        source = WholePlanEstimate.objects.create(upload=upload, snapshot={})
+        saved = SavedWholeEstimate.objects.create(project=self.project, source=source, snapshot={})
+        self.assertFalse(ServiceRequest.objects.filter(project=self.project).exists())
+        self.assertFalse(SupplierProfile.objects.filter(city=self.project.city).exists())
+        url = reverse('accounts:whole_saved', args=[saved.pk])
+        for language, label, misleading in (
+            ('ru', 'Открыть сохранённую смету', 'Смета и ответ магазина'),
+            ('kk', 'Сақталған сметаны ашу', 'Смета және дүкеннің жауабы'),
+        ):
+            with self.subTest(language=language):
+                response = self.client.get(self.dashboard, headers={'Accept-Language': language})
+                self.assertContains(response, f'<a href="{url}">{label}</a>', html=True)
+                self.assertNotContains(response, misleading)
+
+    def test_older_pending_reply_keeps_action_and_is_reachable_in_project_history(self):
+        answer = ServiceRequest.objects.create(project=self.project, client=self.owner,
+            request_type='master', status='viewed')
+        MasterResponse.objects.create(request=answer, master=self.master, price_from=1234, message='Старый ответ')
+        for _ in range(20):
+            self.targeted(status='closed')
+        project_url = reverse('accounts:client_project', args=[self.project.pk])
+        answer_url = self.dashboard + f'?request={answer.pk}#client-requests'
+        for url in (self.dashboard, project_url, project_url + '?requests=2'):
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertContains(page, 'data-project-status="answered"')
+                self.assertContains(page, answer_url)
+        first = self.client.get(project_url)
+        self.assertEqual(len(first.context['requests']), 20)
+        self.assertContains(first, '?requests=2#project-requests')
+        second = self.client.get(project_url, {'requests': 2}, headers={'Accept-Language': 'kk'})
+        self.assertEqual(second.context['requests'], [answer])
+        self.assertContains(second, 'id="project-requests" open')
+        self.assertContains(second, 'Өтінімдер беттері')
+        self.assertContains(second, '?requests=1#project-requests')
+        self.assertEqual(list(self.client.get(answer_url.split('#')[0]).context['service_requests']), [answer])
+
     def test_empty_and_cross_role(self):
         other = self.user('empty-customer', 'client')
         self.client.force_login(other)
